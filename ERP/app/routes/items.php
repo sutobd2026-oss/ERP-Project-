@@ -367,6 +367,11 @@ page_start('Items');
       .items-shell .items-workspace{grid-template-columns:360px minmax(0,1fr)!important;}
       .items-shell .item-master{min-width:0!important;}
       .items-shell .item-master-toolbar{gap:10px;}
+      /* Products toolbar: keep Add Item and search on one clean row. */
+      .items-shell .item-products-toolbar{height:auto!important;display:flex!important;align-items:center!important;gap:10px!important;padding:12px 10px!important;}
+      .items-shell .item-products-toolbar .item-add-btn{margin:0!important;flex:0 0 auto!important;border-radius:6px!important;white-space:nowrap;}
+      .items-shell .item-products-toolbar .item-search-wrap{flex:1 1 auto!important;min-width:0!important;padding:0!important;border:0!important;background:transparent!important;}
+      .items-shell .item-products-toolbar .item-search-wrap input{display:block;width:100%!important;min-width:0!important;height:38px;box-sizing:border-box;}
       .items-shell .item-master-head{grid-template-columns:minmax(0,1fr) 100px;}
       .items-shell .item-master-row{grid-template-columns:minmax(0,1fr) 70px 34px!important;}
       .items-shell .item-master-name{font-size:13px;}
@@ -552,13 +557,22 @@ page_start('Items');
       </div>
       <div class="items-workspace">
         <aside class="item-master panel">
+          <?php if($tab==='products'): ?>
+          <div class="item-master-toolbar item-products-toolbar">
+            <button type="button" class="btn item-add-btn" onclick="openModal('itemModal')">＋ Add Item</button>
+            <div class="item-search-wrap"><input id="itemSearch" type="search" placeholder="Search items" autocomplete="off" oninput="senseItemsLiveSearch(this)" onkeydown="if(event.key==='Enter')event.preventDefault()" aria-label="Search products"></div>
+          </div>
+          <?php else: ?>
           <div class="item-master-toolbar">
             <button type="button" class="icon-circle" aria-label="Search">⌕</button>
             <div class="add-item-split"><button type="button" class="btn item-add-btn" onclick="openModal('itemModal')">＋ Add Item</button><button type="button" class="btn item-add-caret" onclick="openModal('itemModal')">⌄</button></div>
             <button type="button" class="icon-more" aria-label="More">⋮</button>
           </div>
+          <?php endif; ?>
           <div class="item-master-head"><span>ITEM</span><span>QUANTITY</span></div>
+          <?php if($tab!=='products'): ?>
           <div class="item-search-wrap"><input id="itemSearch" placeholder="Search items" autocomplete="off" oninput="senseItemsLiveSearch(this)" onkeydown="if(event.key==='Enter')event.preventDefault()"></div>
+          <?php endif; ?>
           <script>
           function senseCaptureItemTemplates(){
             const list=document.getElementById('itemListBody');
