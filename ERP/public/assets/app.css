@@ -2208,3 +2208,9 @@ body:has(.sale-invoice-ui) .sale-invoice-ui .entry-table tbody tr:not(.bundle-ch
   border-color:#7db7ea!important;
   box-shadow:0 0 0 2px rgba(22,134,234,.08)!important;
 }
+
+/* v250: spacing for Seller selectors on Delivery Challan and Product Request forms. */
+.delivery-entry-form .dc-description-box .seller-select-field,
+.pr-form .seller-select-field{
+  margin-top:8px!important;
+}
