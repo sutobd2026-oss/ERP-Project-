@@ -2046,3 +2046,58 @@ html,body,button,input,select,textarea{font-family:"Roboto",Arial,sans-serif!imp
 @media(max-width:850px){
   .settings-shell>.settings-tabs{top:104px!important}
 }
+
+
+/* Purchase serial-number control: keep item search full-width and align Serial beside the metadata row. */
+body:has(.purchase-entry-form) .purchase-entry-form .entry-table .item-picker-cell{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) 68px!important;
+  column-gap:6px!important;
+  row-gap:5px!important;
+  align-items:start!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+}
+body:has(.purchase-entry-form) .purchase-entry-form .entry-table .item-picker-cell > .item-live-search{
+  grid-column:1 / -1!important;
+  grid-row:1!important;
+  display:block!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+}
+body:has(.purchase-entry-form) .purchase-entry-form .entry-table .item-picker-cell > .item-line-meta{
+  grid-column:1!important;
+  grid-row:2!important;
+  width:100%!important;
+  min-width:0!important;
+  margin-top:0!important;
+}
+body:has(.purchase-entry-form) .purchase-entry-form .entry-table .item-picker-cell > .serial-trigger-btn{
+  grid-column:2!important;
+  grid-row:2!important;
+  align-self:stretch!important;
+  justify-self:stretch!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  width:68px!important;
+  min-width:68px!important;
+  height:30px!important;
+  min-height:30px!important;
+  box-sizing:border-box!important;
+  margin:0!important;
+  padding:0 6px!important;
+  border:1px solid #cfe0f2!important;
+  border-radius:6px!important;
+  background:#f5f9ff!important;
+  color:#1875cc!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  line-height:1!important;
+  white-space:nowrap!important;
+}
+body:has(.purchase-entry-form) .purchase-entry-form .entry-table .item-picker-cell > .serial-trigger-btn[hidden]{
+  display:none!important;
+}
