@@ -377,6 +377,110 @@ function ensure_product_request_schema(): void {
     }catch(Throwable $e){}
 }
 ensure_product_request_schema();
+
+/** v250: company-specific sellers linked to the login account by default. */
+function ensure_company_seller_schema_v250(): void {
+    static $done=false;
+    if($done)return;
+    $done=true;
+    $pdo=db();
+    try{
+        $pdo->exec("CREATE TABLE IF NOT EXISTS company_sellers (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            company_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NULL,
+            name VARCHAR(150) NOT NULL,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            created_by INT UNSIGNED NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY(id),
+            UNIQUE KEY uq_company_seller_name(company_id,name),
+            UNIQUE KEY uq_company_seller_user(company_id,user_id),
+            KEY idx_company_sellers_active(company_id,is_active,name)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }catch(Throwable $e){error_log('v250 company_sellers table: '.$e->getMessage());}
+    foreach(['transactions'=>'seller_id','product_requests'=>'seller_id'] as $table=>$column){
+        try{
+            $cols=$pdo->query("SHOW COLUMNS FROM \`$table\`")->fetchAll(PDO::FETCH_COLUMN,0);
+            if(!in_array($column,$cols,true))$pdo->exec("ALTER TABLE \`$table\` ADD COLUMN \`$column\` INT UNSIGNED NULL");
+        }catch(Throwable $e){error_log('v250 seller column '.$table.'.'.$column.': '.$e->getMessage());}
+    }
+    try{$pdo->exec('CREATE INDEX idx_transactions_seller ON transactions(company_id,seller_id,txn_type,txn_date)');}catch(Throwable $e){}
+    try{$pdo->exec('CREATE INDEX idx_product_requests_seller ON product_requests(company_id,seller_id,request_date)');}catch(Throwable $e){}
+}
+ensure_company_seller_schema_v250();
+
+/** Ensure the current login has a default Seller record and return the active list. */
+function company_seller_options_v250(PDO $pdo,int $companyId,array $currentUser,int $preserveSellerId=0): array {
+    ensure_company_seller_schema_v250();
+    $userId=(int)($currentUser['id']??0);
+    $userName=trim((string)($currentUser['name']??''));
+    $defaultId=0;
+    if($userId>0){
+        $byUser=$pdo->prepare('SELECT id FROM company_sellers WHERE company_id=? AND user_id=? LIMIT 1');
+        $byUser->execute([$companyId,$userId]);
+        $defaultId=(int)($byUser->fetchColumn()?:0);
+        if($defaultId<=0 && $userName!==''){
+            $byName=$pdo->prepare('SELECT id,user_id FROM company_sellers WHERE company_id=? AND name=? LIMIT 1');
+            $byName->execute([$companyId,$userName]);
+            $sameName=$byName->fetch(PDO::FETCH_ASSOC);
+            if($sameName && empty($sameName['user_id'])){
+                $pdo->prepare('UPDATE company_sellers SET user_id=? WHERE id=? AND company_id=? AND user_id IS NULL')->execute([$userId,(int)$sameName['id'],$companyId]);
+                $defaultId=(int)$sameName['id'];
+            }elseif($sameName && (int)$sameName['user_id']===$userId){
+                $defaultId=(int)$sameName['id'];
+            }elseif(!$sameName){
+                try{
+                    $pdo->prepare('INSERT INTO company_sellers(company_id,user_id,name,created_by) VALUES(?,?,?,?)')->execute([$companyId,$userId,$userName,$userId]);
+                    $defaultId=(int)$pdo->lastInsertId();
+                }catch(Throwable $e){
+                    $byUser->execute([$companyId,$userId]);
+                    $defaultId=(int)($byUser->fetchColumn()?:0);
+                }
+            }else{
+                // Two login accounts can have the same display name; keep each link unique.
+                $uniqueName=$userName.' ('.$userId.')';
+                try{
+                    $pdo->prepare('INSERT INTO company_sellers(company_id,user_id,name,created_by) VALUES(?,?,?,?)')->execute([$companyId,$userId,$uniqueName,$userId]);
+                    $defaultId=(int)$pdo->lastInsertId();
+                }catch(Throwable $e){
+                    $byUser->execute([$companyId,$userId]);
+                    $defaultId=(int)($byUser->fetchColumn()?:0);
+                }
+            }
+        }
+    }
+    $includeId=$preserveSellerId>0?$preserveSellerId:$defaultId;
+    $st=$pdo->prepare('SELECT id,name,user_id,is_active FROM company_sellers WHERE company_id=? AND (is_active=1 OR id=?) ORDER BY is_active DESC,name');
+    $st->execute([$companyId,$includeId]);
+    return ['rows'=>$st->fetchAll(PDO::FETCH_ASSOC),'default_id'=>$defaultId];
+}
+
+/** Resolve a posted Seller only inside the current company. Inactive historic sellers may be retained on edit. */
+function resolve_company_seller_v250(PDO $pdo,int $companyId,$postedId,int $defaultId=0,int $preserveInactiveId=0): int {
+    $sellerId=(int)$postedId;
+    if($sellerId<=0)$sellerId=$defaultId;
+    if($sellerId<=0)throw new RuntimeException('Please select a Seller.');
+    $st=$pdo->prepare('SELECT id,is_active FROM company_sellers WHERE id=? AND company_id=? LIMIT 1');
+    $st->execute([$sellerId,$companyId]);
+    $row=$st->fetch(PDO::FETCH_ASSOC);
+    if(!$row)throw new RuntimeException('Invalid Seller selected.');
+    if((int)$row['is_active']!==1 && $sellerId!==$preserveInactiveId)throw new RuntimeException('Selected Seller is inactive.');
+    return $sellerId;
+}
+
+/** Render the Seller selector below the document Description field. */
+function render_company_seller_select_v250(array $sellerRows,int $selectedId,string $label='Seller'): void {
+    echo '<div class="form-group seller-select-field"><label>'.e($label).'</label><select name="seller_id" required>';
+    foreach($sellerRows as $seller){
+        $id=(int)$seller['id'];
+        $name=(string)$seller['name'];
+        if((int)($seller['is_active']??1)!==1)$name.=' (Inactive)';
+        echo '<option value="'.$id.'" '.($selectedId===$id?'selected':'').'>'.e($name).'</option>';
+    }
+    echo '</select></div>';
+}
 function normalize_serials(string $raw): array {
     $parts = preg_split('/[\r\n,;]+/', $raw) ?: []; $out=[]; $seen=[];
     foreach($parts as $part){$v=trim((string)$part); if($v==='')continue; $key=function_exists('mb_strtolower')?mb_strtolower($v,'UTF-8'):strtolower($v); if(isset($seen[$key]))continue; $seen[$key]=true; $out[]=$v;}
