@@ -22,6 +22,11 @@ if(in_array($route,['sale-new','purchase-new'],true)){
     $parties=db()->prepare('SELECT id,name,phone,party_type FROM parties WHERE company_id=? AND EXISTS(SELECT 1 FROM party_roles pr WHERE pr.party_id=parties.id AND pr.role IN (?,?,?)) ORDER BY name');
     $parties->execute([$cid,'customer','both','supplier']); $partyRows=$parties->fetchAll();
     $items=get_items($cid);
+    $sellerData=$isSale?company_seller_options_v250($pdo,$cid,$u,(int)($editTx['seller_id']??0)):['rows'=>[],'default_id'=>0];
+    $sellerRows=$sellerData['rows'];
+    $defaultSellerId=(int)$sellerData['default_id'];
+    $selectedSellerId=(int)($editTx['seller_id']??$defaultSellerId);
+    if($selectedSellerId<=0)$selectedSellerId=$defaultSellerId;
     $itemMetaById=[]; foreach($items as $it0){$itemMetaById[(int)$it0['id']]=$it0;}
     $banks=db()->prepare('SELECT id,name,bank_name,account_number FROM bank_accounts WHERE company_id=? AND active=1 ORDER BY name'); $banks->execute([$cid]); $bankRows=$banks->fetchAll();
     $formRestore=[];
@@ -133,7 +138,10 @@ window.SutoTxnBundleMap=<?=json_encode($bundleMapTxn,JSON_UNESCAPED_UNICODE|JSON
   </div>
   <?php endif; ?>
   <div class="grid2" style="margin-top:12px">
-    <div class="form-group"><label>Description / Note</label><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($formRestore['notes']??($editTx['notes']??'')))?></textarea></div>
+    <div class="seller-description-stack">
+      <div class="form-group"><label>Description / Note</label><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($formRestore['notes']??($editTx['notes']??'')))?></textarea></div>
+      <?php if($isSale)render_company_seller_select_v250($sellerRows,$selectedSellerId); ?>
+    </div>
     <div class="payment-box"><div class="panel-head payment-panel-head"><div class="payment-title-wrap"><h2>Payment</h2><?php if($isSale): ?><label class="received-toggle"><input type="checkbox" id="receivedToggle" name="received" value="1" <?=((!empty($formRestore['received'])) || ($editTx && (float)$editTx['due']<=0.009 && (float)$editTx['total']>0))?'checked':''?>> <span>Received</span></label><?php endif; ?></div><span class="subtle">Multiple methods allowed</span></div>
       <div id="paymentRows">
 <?php foreach($payRows as $pi=>$pr): $pm=(string)($pr['method']??'cash'); $pa=(float)($pr['amount']??0); ?>
@@ -926,7 +934,10 @@ if($route==='transaction-save'&&$_SERVER['REQUEST_METHOD']==='POST'){
     $cid=(int)$u['company_id']; $pdo=db();
     try{$tiCols=$pdo->query('SHOW COLUMNS FROM transaction_items')->fetchAll(PDO::FETCH_COLUMN,0);if(!in_array('item_weight_grams',$tiCols,true))$pdo->exec('ALTER TABLE transaction_items ADD COLUMN item_weight_grams DECIMAL(14,4) NOT NULL DEFAULT 0');}catch(Throwable $schemaError){error_log('transaction save item weight schema: '.$schemaError->getMessage());}
     try{$itemCols=$pdo->query('SHOW COLUMNS FROM items')->fetchAll(PDO::FETCH_COLUMN,0);foreach(['weight_value'=>'DECIMAL(12,4) NULL','weight_unit'=>"VARCHAR(2) NOT NULL DEFAULT 'g'"] as $col=>$def){if(!in_array($col,$itemCols,true))$pdo->exec('ALTER TABLE items ADD COLUMN `'.$col.'` '.$def);}}catch(Throwable $schemaError){error_log('transaction save product weight schema: '.$schemaError->getMessage());}
-    $saveAndPrint=!empty($_POST['save_and_print']) && $type==='sale'; $party=(int)($_POST['party_id']??0); $items=$_POST['item_id']??[]; $qtys=$_POST['qty']??[]; $prices=$_POST['price']??[]; $discs=$_POST['discount']??[]; $amounts=$_POST['amount']??[]; $serialRows=$_POST['serial_numbers']??[]; $itemDescriptions=$_POST['item_description']??[]; $itemWarranties=$_POST['item_warranty']??[]; $itemWeightInputs=$_POST['item_weight_kg']??[];
+    $saveAndPrint=!empty($_POST['save_and_print']) && $type==='sale';
+    $sellerData=$type==='sale'?company_seller_options_v250($pdo,$cid,$u):['rows'=>[],'default_id'=>0];
+    $defaultSellerId=(int)$sellerData['default_id'];
+    $party=(int)($_POST['party_id']??0); $items=$_POST['item_id']??[]; $qtys=$_POST['qty']??[]; $prices=$_POST['price']??[]; $discs=$_POST['discount']??[]; $amounts=$_POST['amount']??[]; $serialRows=$_POST['serial_numbers']??[]; $itemDescriptions=$_POST['item_description']??[]; $itemWarranties=$_POST['item_warranty']??[]; $itemWeightInputs=$_POST['item_weight_kg']??[];
     if($type==='purchase' && $party<=0){
         $_SESSION['transaction_form_restore']=['company_id'=>$cid,'type'=>'purchase','payload'=>$_POST];
         flash('error','Supplier is required. Your entered items and amounts have been restored below; select a Supplier and save again.');
@@ -1022,7 +1033,8 @@ if($route==='transaction-save'&&$_SERVER['REQUEST_METHOD']==='POST'){
             $st=$pdo->prepare('SELECT * FROM transactions WHERE id=? AND company_id=? AND txn_type=? AND deleted_at IS NULL LIMIT 1');$st->execute([$txId,$cid,$type]);$existingTx=$st->fetch();
             if(!$existingTx)throw new RuntimeException($type==='sale'?'Sales invoice not found.':'Purchase bill not found.');
             if($doc==='')$doc=$existingTx['document_no'];
-            $pdo->prepare('UPDATE transactions SET party_id=?,document_no=?,txn_date=?,due_date=?,subtotal=?,item_discount=?,invoice_discount=?,tax=?,direct_expense=?,total=?,paid=?,due=?,status=?,notes=? WHERE id=? AND company_id=?')->execute([$partyParam,$doc,$txnDate,$dueDate,$sub,$itemDisc,$invDisc,$tax,$direct,$total,$paid,$due,$due>0?'open':'final',trim($_POST['notes']??''),$txId,$cid]);
+            $sellerId=$type==='sale'?resolve_company_seller_v250($pdo,$cid,$_POST['seller_id']??0,$defaultSellerId,(int)($existingTx['seller_id']??0)):null;
+            $pdo->prepare('UPDATE transactions SET party_id=?,document_no=?,txn_date=?,due_date=?,subtotal=?,item_discount=?,invoice_discount=?,tax=?,direct_expense=?,total=?,paid=?,due=?,status=?,notes=?,seller_id=? WHERE id=? AND company_id=?')->execute([$partyParam,$doc,$txnDate,$dueDate,$sub,$itemDisc,$invDisc,$tax,$direct,$total,$paid,$due,$due>0?'open':'final',trim($_POST['notes']??''),$sellerId,$txId,$cid]);
             // Rebuild all child accounting/stock/payment rows from the edited form.
             $pdo->prepare('DELETE FROM payment_lines WHERE transaction_id=?')->execute([$txId]);
             $oldSerials=$pdo->prepare('SELECT tis.serial_id,isx.sale_transaction_id,isx.purchase_transaction_id FROM transaction_item_serials tis JOIN item_serials isx ON isx.id=tis.serial_id WHERE tis.transaction_id=? AND tis.company_id=?');$oldSerials->execute([$txId,$cid]);$oldSerialRows=$oldSerials->fetchAll();
@@ -1035,7 +1047,8 @@ if($route==='transaction-save'&&$_SERVER['REQUEST_METHOD']==='POST'){
             $tid=$txId; $auditAction='update';
         }else{
             if($doc==='')$doc=next_document_in_transaction($pdo,$cid,$type,$type==='sale'?'SI-':'PB-');
-            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$cid,$partyParam,$type,$doc,$txnDate,$dueDate,$sub,$itemDisc,$invDisc,$tax,$direct,$total,$paid,$due,$u['currency_code'],'final',trim($_POST['notes']??''),$u['id']]);
+            $sellerId=$type==='sale'?resolve_company_seller_v250($pdo,$cid,$_POST['seller_id']??0,$defaultSellerId):null;
+            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by,seller_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$cid,$partyParam,$type,$doc,$txnDate,$dueDate,$sub,$itemDisc,$invDisc,$tax,$direct,$total,$paid,$due,$u['currency_code'],'final',trim($_POST['notes']??''),$u['id'],$sellerId]);
             $tid=(int)$pdo->lastInsertId(); $auditAction='create';
         }
         $ins=$pdo->prepare('INSERT INTO transaction_items(transaction_id,item_id,bundle_parent_transaction_item_id,qty,unit_price,discount,tax,amount,item_description,item_warranty,item_weight_grams) VALUES(?,?,?,?,?,?,?,?,?,?,?)');$stock=$pdo->prepare('INSERT INTO stock_movements(company_id,item_id,transaction_id,movement_date,quantity,movement_type,note) VALUES(?,?,?,?,?,?,?)');$serialLink=$pdo->prepare('INSERT INTO transaction_item_serials(company_id,transaction_id,transaction_item_id,serial_id,movement_type) VALUES(?,?,?,?,?)');
