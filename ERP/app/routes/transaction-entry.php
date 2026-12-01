@@ -10,7 +10,7 @@ if(in_array($route,['sale-new','purchase-new'],true)){
     $editId=(int)($_GET['edit']??0);
     $editTx=null; $editLines=[]; $editPayments=[]; $serialMap=[];
     if($editId>0){
-        $st=db()->prepare('SELECT t.*,p.name party_name,p.phone party_phone FROM transactions t LEFT JOIN parties p ON p.id=t.party_id WHERE t.id=? AND t.company_id=? AND t.txn_type=? AND t.deleted_at IS NULL LIMIT 1');
+        $st=db()->prepare('SELECT t.*,p.name party_name,p.phone party_phone,cu.name created_by_name FROM transactions t LEFT JOIN parties p ON p.id=t.party_id LEFT JOIN users cu ON cu.id=t.created_by AND cu.company_id=t.company_id WHERE t.id=? AND t.company_id=? AND t.txn_type=? AND t.deleted_at IS NULL LIMIT 1');
         $st->execute([$editId,$cid,$type]); $editTx=$st->fetch();
         if(!$editTx){http_response_code(404);echo '<div class="panel"><h1>'.e($isSale?'Sale transaction not found':'Purchase transaction not found').'</h1></div>';page_end();exit;}
         $st=db()->prepare('SELECT ti.*,i.item_type,i.serial_tracked,i.description item_master_description,i.warranty item_master_warranty,i.location item_master_location,i.item_note item_master_note,u.symbol unit_symbol FROM transaction_items ti JOIN items i ON i.id=ti.item_id LEFT JOIN units u ON u.id=i.unit_id WHERE ti.transaction_id=? ORDER BY ti.id');
@@ -140,7 +140,7 @@ window.SutoTxnBundleMap=<?=json_encode($bundleMapTxn,JSON_UNESCAPED_UNICODE|JSON
   <div class="grid2" style="margin-top:12px">
     <div class="seller-description-stack">
       <div class="form-group"><label>Description / Note</label><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($formRestore['notes']??($editTx['notes']??'')))?></textarea></div>
-      <?php if($isSale)render_company_seller_select_v250($sellerRows,$selectedSellerId); ?>
+      <?php if($isSale)render_company_seller_select_v250($sellerRows,$selectedSellerId,(string)($editTx['created_by_name']??$u['name']??'')); ?>
     </div>
     <div class="payment-box"><div class="panel-head payment-panel-head"><div class="payment-title-wrap"><h2>Payment</h2><?php if($isSale): ?><label class="received-toggle"><input type="checkbox" id="receivedToggle" name="received" value="1" <?=((!empty($formRestore['received'])) || ($editTx && (float)$editTx['due']<=0.009 && (float)$editTx['total']>0))?'checked':''?>> <span>Received</span></label><?php endif; ?></div><span class="subtle">Multiple methods allowed</span></div>
       <div id="paymentRows">
