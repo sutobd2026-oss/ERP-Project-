@@ -46,6 +46,8 @@ if($route==='delivery-challan-items'){
 function delivery_challans_list(): void {
     global $u;
     $cid=(int)$u['company_id']; $pdo=db();
+    // Ensure Seller columns exist before a list-page Delivery Challan -> Sale conversion.
+    ensure_company_seller_schema_v250();
 
     // Cancel a Delivery Challan without deleting its history.
     if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')==='cancel_document'){
