@@ -1916,6 +1916,8 @@ function product_request_status(PDO $pdo,int $cid,int $requestId, ?array $items=
 function product_request_new(): void {
     global $u;
     $cid=(int)$u['company_id'];$pdo=db();
+    $sellerData=company_seller_options_v250($pdo,$cid,$u);
+    $sellerRows=$sellerData['rows']; $defaultSellerId=(int)$sellerData['default_id'];
 
     // Create / Edit / Delete / Duplicate Product Request
     if($_SERVER['REQUEST_METHOD']==='POST'){
@@ -1930,7 +1932,7 @@ function product_request_new(): void {
                 if(!$srcItems)throw new RuntimeException('Product Request has no items to duplicate.');
                 $doc=next_document_in_transaction($pdo,$cid,'product_request','PR-');
                 $pdo->beginTransaction();
-                $pdo->prepare('INSERT INTO product_requests(company_id,party_id,request_no,request_date,status,notes,created_by) VALUES(?,?,?,?,?,?,?)')->execute([$cid,$src['party_id'],$doc,date('Y-m-d H:i:s'),'requested',(string)($src['notes']??''),$u['id']]);
+                $pdo->prepare('INSERT INTO product_requests(company_id,party_id,request_no,request_date,status,notes,created_by,seller_id) VALUES(?,?,?,?,?,?,?,?)')->execute([$cid,$src['party_id'],$doc,date('Y-m-d H:i:s'),'requested',(string)($src['notes']??''),$u['id'],$src['seller_id']??$defaultSellerId]);
                 $newId=(int)$pdo->lastInsertId();
                 $ins=$pdo->prepare('INSERT INTO product_request_items(company_id,request_id,item_id,qty) VALUES(?,?,?,?)');
                 foreach($srcItems as $it){$ins->execute([$cid,$newId,(int)$it['item_id'],(float)$it['qty']]);}
@@ -1978,22 +1980,26 @@ function product_request_new(): void {
                     $st=$pdo->prepare('SELECT * FROM product_requests WHERE id=? AND company_id=? LIMIT 1');$st->execute([$rid,$cid]);$old=$st->fetch();
                     if(!$old)throw new RuntimeException('Product Request not found.');
                     if(!empty($old['sale_transaction_id']) || $old['status']==='converted')throw new RuntimeException('Converted Product Request cannot be edited.');
+                    $sellerData=company_seller_options_v250($pdo,$cid,$u,(int)($old['seller_id']??0));
+                    $sellerDefaultId=(int)$sellerData['default_id'];
+                    $sellerId=resolve_company_seller_v250($pdo,$cid,$_POST['seller_id']??0,$sellerDefaultId,(int)($old['seller_id']??0));
                     if($doc==='')$doc=$old['request_no'];
                     $dup=$pdo->prepare('SELECT id FROM product_requests WHERE company_id=? AND request_no=? AND id<>? LIMIT 1');$dup->execute([$cid,$doc,$rid]);if($dup->fetch())throw new RuntimeException('Request Number already exists.');
                     $reqDate=transaction_datetime($_POST['request_date']??null);
                     $pdo->beginTransaction();
-                    $pdo->prepare('UPDATE product_requests SET party_id=?,request_no=?,request_date=?,status="requested",notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND company_id=?')->execute([$party,$doc,$reqDate,trim($_POST['notes']??''),$rid,$cid]);
+                    $pdo->prepare('UPDATE product_requests SET party_id=?,request_no=?,request_date=?,status="requested",notes=?,seller_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND company_id=?')->execute([$party,$doc,$reqDate,trim($_POST['notes']??''),$sellerId,$rid,$cid]);
                     $pdo->prepare('DELETE FROM product_request_items WHERE request_id=? AND company_id=?')->execute([$rid,$cid]);
                     $ins=$pdo->prepare('INSERT INTO product_request_items(request_id,company_id,item_id,qty) VALUES(?,?,?,?)');
                     foreach($valid as [$iid,$q])$ins->execute([$rid,$cid,$iid,$q]);
                     audit('update','product_request',$rid,['document'=>$doc,'party_id'=>$party,'items'=>count($valid)]);
                     $pdo->commit();flash('success','Product Request '.$doc.' updated successfully.');redirect('product-request-new?view='.$rid);
                 }
+                $sellerId=resolve_company_seller_v250($pdo,$cid,$_POST['seller_id']??0,$defaultSellerId);
                 $pdo->beginTransaction();
                 if($doc==='')$doc=next_document_in_transaction($pdo,$cid,'product_request','PR-');
                 $dup=$pdo->prepare('SELECT id FROM product_requests WHERE company_id=? AND request_no=? LIMIT 1');$dup->execute([$cid,$doc]);if($dup->fetch())throw new RuntimeException('Request Number already exists.');
                 $reqDate=transaction_datetime($_POST['request_date']??null);
-                $pdo->prepare('INSERT INTO product_requests(company_id,party_id,request_no,request_date,status,notes,created_by) VALUES(?,?,?,?,?,?,?)')->execute([$cid,$party,$doc,$reqDate,'requested',trim($_POST['notes']??''),$u['id']]);
+                $pdo->prepare('INSERT INTO product_requests(company_id,party_id,request_no,request_date,status,notes,created_by,seller_id) VALUES(?,?,?,?,?,?,?,?)')->execute([$cid,$party,$doc,$reqDate,'requested',trim($_POST['notes']??''),$u['id'],$sellerId]);
                 $rid=(int)$pdo->lastInsertId();$ins=$pdo->prepare('INSERT INTO product_request_items(request_id,company_id,item_id,qty) VALUES(?,?,?,?)');
                 foreach($valid as [$iid,$q])$ins->execute([$rid,$cid,$iid,$q]);
                 audit('create','product_request',$rid,['document'=>$doc,'party_id'=>$party]);
@@ -2016,8 +2022,10 @@ function product_request_new(): void {
                 $price=max(0,(float)$r['sale_price']);$amount=round($price*(float)$r['qty'],2);$total+=$amount;$prepared[]=[$r,$price,$amount];
             }
             $total=round($total,2);$doc=next_document_in_transaction($pdo,$cid,'sale','SI-');$saleDate=transaction_datetime(null);
-            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$cid,$req['party_id'],'sale',$doc,$saleDate,null,$total,0,0,0,0,$total,0,$total,$u['currency_code'],'open','Converted from Product Request '.$req['request_no'],$u['id']]);
+            $requestSellerData=company_seller_options_v250($pdo,$cid,$u,(int)($req['seller_id']??0));
+            $saleSellerId=resolve_company_seller_v250($pdo,$cid,$req['seller_id']??0,(int)$requestSellerData['default_id'],(int)($req['seller_id']??0));
+            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by,seller_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$cid,$req['party_id'],'sale',$doc,$saleDate,null,$total,0,0,0,0,$total,0,$total,$u['currency_code'],'open','Converted from Product Request '.$req['request_no'],$u['id'],$saleSellerId]);
             $tid=(int)$pdo->lastInsertId();$insItem=$pdo->prepare('INSERT INTO transaction_items(transaction_id,item_id,qty,unit_price,discount,tax,amount) VALUES(?,?,?,?,?,?,?)');$stockIns=$pdo->prepare('INSERT INTO stock_movements(company_id,item_id,transaction_id,movement_date,quantity,movement_type,note) VALUES(?,?,?,?,?,?,?)');$serialLink=$pdo->prepare('INSERT INTO transaction_item_serials(company_id,transaction_id,transaction_item_id,serial_id,movement_type) VALUES(?,?,?,?,?)');$cogs=0;
             foreach($prepared as [$r,$price,$amount]){
                 $insItem->execute([$tid,$r['item_id'],$r['qty'],$price,0,0,$amount]);$tiId=(int)$pdo->lastInsertId();$q=(float)$r['qty'];$stockIns->execute([$cid,(int)$r['item_id'],$tid,$saleDate,-$q,'sale',$doc]);$cogs+=max(0,$q*(float)$r['purchase_price']);
@@ -2036,6 +2044,9 @@ function product_request_new(): void {
         $rid=(int)($_GET['edit']??$_GET['view']??0);
         $st=$pdo->prepare('SELECT r.*,p.name party_name,p.phone party_phone FROM product_requests r JOIN parties p ON p.id=r.party_id WHERE r.id=? AND r.company_id=? LIMIT 1');$st->execute([$rid,$cid]);$req=$st->fetch();if(!$req){flash('error','Product Request not found.');redirect('product-requests');}
         if(isset($_GET['edit'])){
+            $sellerData=company_seller_options_v250($pdo,$cid,$u,(int)($req['seller_id']??0));
+            $sellerRows=$sellerData['rows']; $sellerDefaultId=(int)$sellerData['default_id'];
+            $selectedSellerId=(int)($req['seller_id']??$sellerDefaultId); if($selectedSellerId<=0)$selectedSellerId=$sellerDefaultId;
             if(!empty($req['sale_transaction_id']) || $req['status']==='converted'){flash('error','Converted Product Request cannot be edited.');redirect('product-request-new?view='.$rid);}
             $iq=$pdo->prepare('SELECT pri.*,i.name item_name,i.code FROM product_request_items pri JOIN items i ON i.id=pri.item_id WHERE pri.request_id=? AND pri.company_id=? ORDER BY pri.id');$iq->execute([$rid,$cid]);$editItems=$iq->fetchAll();
             $itemRows=$editItems?:[['item_id'=>0,'item_name'=>'','code'=>'','qty'=>1]];
@@ -2050,6 +2061,7 @@ function product_request_new(): void {
               <?php foreach($itemRows as $idx=>$ir): ?><tr><td><?=($idx+1)?></td><td><div class="item-picker-cell"><?php item_search_field((int)$ir['item_id'],(string)($ir['item_name']??''),(string)($ir['code']??''),'sale'); ?><select name="item_id[]" class="item-source-select pr-item" required><option value="">Select product</option><?php if((int)$ir['item_id']>0):?><option value="<?=((int)$ir['item_id'])?>" selected><?=e($ir['item_name'])?></option><?php endif;?></select></div></td><td><input type="number" name="qty[]" class="pr-qty" step="0.01" min="0.01" value="<?=e((string)$ir['qty'])?>" required></td><td class="pr-available"><?=((int)$ir['item_id']>0)?e(qty(product_request_stock($pdo,$cid,(int)$ir['item_id']))):'—'?></td><td><button type="button" class="btn small-btn" onclick="prRemoveRow(this)">×</button></td></tr><?php endforeach; ?></tbody></table></div>
               <div class="entry-actions" style="display:flex;justify-content:space-between;align-items:center;padding:10px 0"><div style="display:flex;gap:8px"><button type="button" class="btn" onclick="prAddRow()">+ Add Row</button><button type="button" class="btn" onclick="senseOpenInlineProductModal('#prRows','pr')">+ Add Product</button></div><span class="subtle">Availability is checked automatically from current stock.</span></div>
               <div class="form-group"><label>Description / Note</label><textarea name="notes" rows="3" placeholder="Optional request note"><?=e((string)($req['notes']??''))?></textarea></div>
+              <?php render_company_seller_select_v250($sellerRows,$selectedSellerId); ?>
               <div class="form-footer" style="margin:0 -16px -16px"><a class="btn" href="<?=e(url('product-request-new?view='.$rid))?>">Cancel</a><button class="btn primary">Update Product Request</button></div>
             </form>
             <script>
@@ -2107,6 +2119,7 @@ function product_request_new(): void {
       <div class="entry-table"><table class="pr-entry-table"><colgroup><col style="width:8%"><col style="width:54%"><col style="width:12%"><col style="width:26%"></colgroup><thead><tr><th>#</th><th>ITEM / PRODUCT</th><th>QTY</th><th>AVAILABLE NOW</th></tr></thead><tbody id="prRows"><tr><td><span class="pr-row-number">1</span><button type="button" class="btn small-btn pr-remove-row" onclick="prRemoveRequestRow(this)" aria-label="Remove row" title="Remove row">×</button></td><td><div class="item-picker-cell"><?php item_search_field(0,'','','sale'); ?><select name="item_id[]" class="item-source-select pr-item" required><option value="">Select product</option></select></div></td><td><input type="number" name="qty[]" class="pr-qty" step="0.01" min="0.01" value="1" required></td><td class="pr-available">—</td></tr></tbody></table></div>
       <div class="entry-actions" style="display:flex;justify-content:space-between;align-items:center;padding:10px 0"><div style="display:flex;gap:8px"><button type="button" class="btn" onclick="prAddRow()">+ Add Row</button><button type="button" class="btn" onclick="senseOpenInlineProductModal('#prRows','pr')">+ Add Product</button></div><span class="subtle">Availability is checked automatically from current stock.</span></div>
       <div class="form-group pr-note"><label>Description / Note</label><textarea name="notes" rows="3" placeholder="Optional request note"></textarea></div>
+      <?php render_company_seller_select_v250($sellerRows,$defaultSellerId); ?>
       <div class="form-footer" style="margin:0 -16px -16px"><a class="btn" href="<?=e(url('product-requests'))?>">Cancel</a><button class="btn primary">Save Product Request</button></div>
     </form>
     <script>
