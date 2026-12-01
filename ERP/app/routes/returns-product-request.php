@@ -1208,6 +1208,10 @@ function document_module(string $type,string $title,string $prefix,string $party
     // These documents do not post accounting entries until a Sale conversion occurs.
     global $u;
     $cid=(int)$u['company_id']; $pdo=db();
+    $hasSeller=in_array($type,['quotation','sale_order'],true);
+    $sellerData=$hasSeller?company_seller_options_v250($pdo,$cid,$u):['rows'=>[],'default_id'=>0];
+    $sellerRows=$sellerData['rows']; $defaultSellerId=(int)$sellerData['default_id'];
+    $selectedSellerId=$defaultSellerId;
     $isPartyRequired=true;
     $neededRole=$partyLabel==='Customer'?'customer':'supplier';
     if($_SERVER['REQUEST_METHOD']==='POST'){
@@ -1230,8 +1234,8 @@ function document_module(string $type,string $title,string $prefix,string $party
                     if(!$itemsRows) throw new RuntimeException('Source document has no items.');
                     $pdo->beginTransaction();
                     $newDoc=next_document_in_transaction($pdo,$cid,$type,$prefix);
-                    $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-                      ->execute([$cid,$src['party_id'],$type,$newDoc,transaction_datetime(null),$src['due_date'],$src['subtotal'],$src['item_discount'],$src['invoice_discount'],$src['tax'],$src['direct_expense'],$src['total'],0,$src['total'],$src['currency_code'],'open','Duplicated from '.$src['document_no'],$u['id']]);
+                    $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by,seller_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                      ->execute([$cid,$src['party_id'],$type,$newDoc,transaction_datetime(null),$src['due_date'],$src['subtotal'],$src['item_discount'],$src['invoice_discount'],$src['tax'],$src['direct_expense'],$src['total'],0,$src['total'],$src['currency_code'],'open','Duplicated from '.$src['document_no'],$u['id'],$src['seller_id']??null]);
                     $newId=(int)$pdo->lastInsertId();
                     $ins=$pdo->prepare('INSERT INTO transaction_items(transaction_id,item_id,qty,unit_price,discount,tax,amount,item_description,item_warranty,item_weight_grams) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
                     foreach($itemsRows as $r) $ins->execute([$newId,$r['item_id'],$r['qty'],$r['unit_price'],$r['discount'],$r['tax'],$r['amount']]);
@@ -1287,9 +1291,10 @@ function document_module(string $type,string $title,string $prefix,string $party
                 $dst->execute([$documentId,$cid,$type]);$existing=$dst->fetch();
                 if(!$existing) throw new RuntimeException($title.' not found.');
                 if((string)$existing['status']==='converted') throw new RuntimeException('Converted '.$title.' cannot be edited.');
+                $sellerId=$hasSeller?resolve_company_seller_v250($pdo,$cid,$_POST['seller_id']??0,$defaultSellerId,(int)($existing['seller_id']??0)):null;
                 $doc=trim((string)($_POST['document_no']??''));
                 if($doc==='')$doc=(string)$existing['document_no'];
-                $pdo->prepare('UPDATE transactions SET party_id=?,document_no=?,txn_date=?,due_date=?,subtotal=?,item_discount=?,invoice_discount=?,tax=?,direct_expense=?,total=?,paid=?,due=?,status=?,notes=? WHERE id=? AND company_id=?')->execute([$party,$doc,$txnDate,$dueDate,$subtotal,$itemDisc,$invDisc,$tax,$direct,$total,$paidToSave,$dueToSave,$documentStatus,$notes,$documentId,$cid]);
+                $pdo->prepare('UPDATE transactions SET party_id=?,document_no=?,txn_date=?,due_date=?,subtotal=?,item_discount=?,invoice_discount=?,tax=?,direct_expense=?,total=?,paid=?,due=?,status=?,notes=?,seller_id=? WHERE id=? AND company_id=?')->execute([$party,$doc,$txnDate,$dueDate,$subtotal,$itemDisc,$invDisc,$tax,$direct,$total,$paidToSave,$dueToSave,$documentStatus,$notes,$sellerId,$documentId,$cid]);
                 $pdo->prepare('DELETE FROM transaction_items WHERE transaction_id=?')->execute([$documentId]);
                 if($type==='purchase_order'){
                     $pdo->prepare('DELETE FROM payment_lines WHERE transaction_id=?')->execute([$documentId]);
@@ -1300,7 +1305,8 @@ function document_module(string $type,string $title,string $prefix,string $party
                 audit('edit','transaction',$documentId,['type'=>$type,'document'=>$doc,'total'=>$total,'paid'=>$paidToSave,'due'=>$dueToSave]);$pdo->commit();flash('success',$title.' '.$doc.' updated successfully.');redirect($listRoute!==''?$listRoute:$type);
             }
             $doc=trim($_POST['document_no']??'');if($doc==='')$doc=next_document_in_transaction($pdo,$cid,$type,$prefix);
-            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$cid,$party,$type,$doc,$txnDate,$dueDate,$subtotal,$itemDisc,$invDisc,$tax,$direct,$total,$paidToSave,$dueToSave,$u['currency_code'],$documentStatus,$notes,$u['id']]);
+            $sellerId=$hasSeller?resolve_company_seller_v250($pdo,$cid,$_POST['seller_id']??0,$defaultSellerId):null;
+            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by,seller_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$cid,$party,$type,$doc,$txnDate,$dueDate,$subtotal,$itemDisc,$invDisc,$tax,$direct,$total,$paidToSave,$dueToSave,$u['currency_code'],$documentStatus,$notes,$u['id'],$sellerId]);
             $tid=(int)$pdo->lastInsertId();$ins=$pdo->prepare('INSERT INTO transaction_items(transaction_id,item_id,qty,unit_price,discount,tax,amount,item_description,item_warranty) VALUES(?,?,?,?,?,?,?,?,?)');foreach($rows as [$iid,$q,$price,$disc,$it,$amountOverride,$lineDescription,$lineWarranty])$ins->execute([$tid,$iid,$q,$price,$disc,0,$amountOverride!==null?max(0,(float)$amountOverride):max(0,$q*$price-$disc),$lineDescription,$lineWarranty]);
             $storePurchaseOrderPayments($tid,$doc,$txnDate);
             if($type==='delivery_challan'){ /* challan does not change accounting/stock until converted to sale */ }
@@ -1327,8 +1333,8 @@ function document_module(string $type,string $title,string $prefix,string $party
             $targetType='delivery_challan';
             $targetDoc=next_document_in_transaction($pdo,$cid,$targetType,'DC-');
             $pdo->beginTransaction();
-            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-              ->execute([$cid,$source['party_id'],$targetType,$targetDoc,transaction_datetime(null),$source['due_date'],$source['subtotal'],$source['item_discount'],$source['invoice_discount'],$source['tax'],$source['direct_expense'],$source['total'],0,$source['total'],$u['currency_code'],'open','Converted from Sale Order '.$source['document_no'],$u['id']]);
+            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by,seller_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+              ->execute([$cid,$source['party_id'],$targetType,$targetDoc,transaction_datetime(null),$source['due_date'],$source['subtotal'],$source['item_discount'],$source['invoice_discount'],$source['tax'],$source['direct_expense'],$source['total'],0,$source['total'],$u['currency_code'],'open','Converted from Sale Order '.$source['document_no'],$u['id'],$source['seller_id']??null]);
 
             $tid=(int)$pdo->lastInsertId();
             $ins=$pdo->prepare('INSERT INTO transaction_items(transaction_id,item_id,qty,unit_price,discount,tax,amount) VALUES(?,?,?,?,?,?,?)');
@@ -1364,8 +1370,9 @@ function document_module(string $type,string $title,string $prefix,string $party
             $targetPaid=0.0;$targetDue=(float)$source['total'];
             if($sourceType==='purchase_order'&&$targetType==='purchase'){$targetPaid=round(max(0,min((float)$source['paid'],(float)$source['total'])),2);$targetDue=round(max(0,(float)$source['total']-$targetPaid),2);}
             $pdo->beginTransaction();
-            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-              ->execute([$cid,$source['party_id'],$targetType,$targetDoc,transaction_datetime(null),$source['due_date'],$source['subtotal'],$source['item_discount'],$source['invoice_discount'],$source['tax'],$source['direct_expense'],$source['total'],$targetPaid,$targetDue,$u['currency_code'],in_array($targetType,['sale','purchase'],true)?'final':'open','Converted from '.$source['document_no'],$u['id']]);
+            $convertedSellerId=in_array($targetType,['sale_order','delivery_challan','sale'],true)?($source['seller_id']??null):null;
+            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by,seller_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+              ->execute([$cid,$source['party_id'],$targetType,$targetDoc,transaction_datetime(null),$source['due_date'],$source['subtotal'],$source['item_discount'],$source['invoice_discount'],$source['tax'],$source['direct_expense'],$source['total'],$targetPaid,$targetDue,$u['currency_code'],in_array($targetType,['sale','purchase'],true)?'final':'open','Converted from '.$source['document_no'],$u['id'],$convertedSellerId]);
             $tid=(int)$pdo->lastInsertId();$ins=$pdo->prepare('INSERT INTO transaction_items(transaction_id,item_id,qty,unit_price,discount,tax,amount,item_description,item_warranty,item_weight_grams) VALUES(?,?,?,?,?,?,?,?,?,?)');
             foreach($sourceItems as $r){$ins->execute([$tid,$r['item_id'],$r['qty'],$r['unit_price'],$r['discount'],$r['tax'],$r['amount'],$r['item_description']??null,$r['item_warranty']??null,$r['item_weight_grams']??0]);}
             if($targetType==='sale'){
@@ -1406,6 +1413,11 @@ function document_module(string $type,string $title,string $prefix,string $party
             audit('convert','transaction',$sourceId,['to_transaction'=>$tid,'relation'=>$relation,'target_type'=>$targetType,'target_document'=>$targetDoc]);$pdo->commit();flash('success',$source['document_no'].' converted to '.$targetDoc.'.');
             redirect($targetType==='sale_order'?'sale-order':($targetType==='delivery_challan'?'delivery-challans':($targetType==='purchase'?'purchase?view='.$tid:'sales?view='.$tid)));
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();flash('error',$e->getMessage());$list=$type==='quotation'?'quotations':($type==='sale_order'?'sale-order':($type==='purchase_order'?'purchase-order':'delivery-challans'));redirect($list);}
+    }
+    if($hasSeller){
+        $sellerData=company_seller_options_v250($pdo,$cid,$u,(int)($editTx['seller_id']??0));
+        $sellerRows=$sellerData['rows']; $defaultSellerId=(int)$sellerData['default_id'];
+        $selectedSellerId=(int)($editTx['seller_id']??$defaultSellerId); if($selectedSellerId<=0)$selectedSellerId=$defaultSellerId;
     }
     page_start($title);
     $partySt=$pdo->prepare('SELECT p.id,p.name,p.phone FROM parties p WHERE p.company_id=? AND EXISTS(SELECT 1 FROM party_roles pr WHERE pr.party_id=p.id AND pr.role=? ) ORDER BY p.name');$partySt->execute([$cid,$partyLabel==='Customer'?'customer':'supplier']);$parties=$partySt->fetchAll();
@@ -1616,7 +1628,7 @@ function document_module(string $type,string $title,string $prefix,string $party
       </div>
     </div>
     <?php endif; ?>
-    <?php if($type!=='purchase_order'):?><div class="form-group doc-note-field"><label>Description / Note</label><textarea name="notes" rows="3"><?=e((string)($editDocument?($editTx['notes']??''):''))?></textarea></div><?php endif;?><div class="form-footer document-form-footer" style="margin:0 -16px -16px"><div class="document-footer-summary"><span>Total <strong id="docFooterTotal">৳0.00</strong></span><?php if($type==='purchase_order'):?><span>Paid <strong id="docFooterPaid">৳0.00</strong></span><span>Due <strong id="docFooterDue">৳0.00</strong></span><?php endif;?></div><div class="document-footer-actions"><a class="btn" href="<?=e(url($listRoute!==''?$listRoute:$type))?>">Cancel</a><button class="btn primary">Save</button></div></div></form></div>
+    <?php if($type!=='purchase_order'):?><div class="document-note-seller-stack"><div class="form-group doc-note-field"><label>Description / Note</label><textarea name="notes" rows="3"><?=e((string)($editDocument?($editTx['notes']??''):''))?></textarea></div><?php if($hasSeller)render_company_seller_select_v250($sellerRows,$selectedSellerId); ?></div><?php endif;?><div class="form-footer document-form-footer" style="margin:0 -16px -16px"><div class="document-footer-summary"><span>Total <strong id="docFooterTotal">৳0.00</strong></span><?php if($type==='purchase_order'):?><span>Paid <strong id="docFooterPaid">৳0.00</strong></span><span>Due <strong id="docFooterDue">৳0.00</strong></span><?php endif;?></div><div class="document-footer-actions"><a class="btn" href="<?=e(url($listRoute!==''?$listRoute:$type))?>">Cancel</a><button class="btn primary">Save</button></div></div></form></div>
     <?php $standaloneNew = (in_array($listRoute,['sale-order','quotations','purchase-order'],true) && !$listOnly); ?>
     <?php if(!$standaloneNew): ?>
     <div class="panel" style="margin-top:14px"><div class="panel-head"><h2>TRANSACTIONS</h2><form method="get" style="display:flex;gap:8px"><input class="input" name="q" value="<?=e($q)?>" style="max-width:280px" placeholder="Search by document, party, phone"><button class="btn">Search</button></form></div><div class="table-wrap"><table><thead><tr><th>DATE</th><th>DOCUMENT NO.</th><th><?=e(strtoupper($partyLabel))?></th><th>TOTAL</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody><?php foreach($rows as $r):?><tr><td><?=e(!empty($r['txn_date'])?date('d/m/Y',strtotime($r['txn_date'])):'—')?></td><td><?=e($r['document_no'])?></td><td><?=e($r['party_name']??'')?></td><td><?=money((float)$r['total'])?></td><td><span class="status <?=($r['status']==='converted'?'paid':'open')?>"><?=e(ucfirst($r['status']))?></span></td><td class="action"><a class="btn" href="<?=e(url((($type==='purchase_order'?'purchase-order':$type).'?view='.(int)$r['id'])))?>">View</a><?php if($type==='purchase_order'&&$r['status']!=='converted'): ?><a class="btn small-btn" href="<?=e(url('purchase-order-new?edit='.(int)$r['id'].'#poAdvancePayment'))?>">Payment</a><?php endif; ?><?php if($r['status']!=='converted'):?><a class="btn primary small-btn" href="<?=e(url((($type==='purchase_order'?'purchase-order':$type).'?convert='.(int)$r['id'])))?>" onclick="return confirm('<?=e($title)?> will be converted. Continue?')"><?=e($type==='quotation'?'CONVERT TO SALE ORDER':($type==='sale_order'?'CONVERT TO DELIVERY CHALLAN':($type==='purchase_order'?'CONVERT TO PURCHASE BILL':'CONVERT TO SALE')))?></a><?php endif;?><button type="button" class="dots" aria-label="Actions">⋮</button><div class="row-menu"><a href="<?=e(url((($type==='purchase_order'?'purchase-order':$type).'?view='.(int)$r['id'])))?>">View</a><?php if($r['status']!=='converted'):?><a href="<?=e(url((($type==='purchase_order'?'purchase-order':$type).'?convert='.(int)$r['id'])))?>" onclick="return confirm('Convert this document?')"><?=e($type==='quotation'?'Convert to Sale Order':($type==='sale_order'?'Convert to Delivery Challan':($type==='purchase_order'?'Convert to Purchase Bill':'Convert to Sale')))?></a><form method="post" onsubmit="return confirm('Delete this document? It will move to Recycle Bin.')"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="action" value="delete_document"><input type="hidden" name="transaction_id" value="<?=$r['id']?>"><button type="submit">Delete</button></form><?php endif;?><form method="post"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="action" value="duplicate_document"><input type="hidden" name="transaction_id" value="<?=$r['id']?>"><button type="submit">Duplicate</button></form><a href="<?=e(url((($type==='purchase_order'?'purchase-order':$type).'?view='.(int)$r['id'].'&print=1')))?>">Open PDF</a><a href="<?=e(url((($type==='purchase_order'?'purchase-order':$type).'?view='.(int)$r['id'])))?>">Preview</a><a href="<?=e(url((($type==='purchase_order'?'purchase-order':$type).'?view='.(int)$r['id'].'&print=1')))?>">Print</a></div></td></tr><?php endforeach;if(!$rows):?><tr><td colspan="6" class="subtle">No documents yet.</td></tr><?php endif;?></tbody></table></div></div>
