@@ -2214,3 +2214,36 @@ body:has(.sale-invoice-ui) .sale-invoice-ui .entry-table tbody tr:not(.bundle-ch
 .pr-form .seller-select-field{
   margin-top:8px!important;
 }
+
+/* v250: readonly Created By field paired with the Seller selector. */
+.seller-created-by-field{
+  width:100%!important;
+  min-width:0!important;
+  margin:0!important;
+}
+.seller-created-by-field label{
+  display:block!important;
+  margin:0 0 5px!important;
+  color:#627189!important;
+  font-size:12px!important;
+  font-weight:600!important;
+}
+.seller-created-by-field input[readonly]{
+  display:block!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  height:38px!important;
+  box-sizing:border-box!important;
+  padding:0 10px!important;
+  border:1px solid #dce4ed!important;
+  border-radius:7px!important;
+  background:#f5f7fa!important;
+  color:#475569!important;
+  font-size:13px!important;
+  cursor:default!important;
+}
+.delivery-entry-form .dc-description-box .seller-created-by-field,
+.pr-form .seller-created-by-field{
+  margin-top:8px!important;
+}
