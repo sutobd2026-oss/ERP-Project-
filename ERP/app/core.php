@@ -471,7 +471,8 @@ function resolve_company_seller_v250(PDO $pdo,int $companyId,$postedId,int $defa
 }
 
 /** Render the Seller selector below the document Description field. */
-function render_company_seller_select_v250(array $sellerRows,int $selectedId,string $label='Seller'): void {
+function render_company_seller_select_v250(array $sellerRows,int $selectedId,string $createdByName='',string $label='Seller'): void {
+    echo '<div class="form-group seller-created-by-field"><label>Created By</label><input type="text" value="'.e($createdByName).'" readonly aria-readonly="true"></div>';
     echo '<div class="form-group seller-select-field"><label>'.e($label).'</label><select name="seller_id" required>';
     foreach($sellerRows as $seller){
         $id=(int)$seller['id'];
