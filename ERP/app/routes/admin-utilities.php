@@ -748,7 +748,23 @@ if($route==='bulk-update'){
 
 if($route==='settings'){
 $u=require_super_admin();$cid=(int)$u['company_id'];$pdo=db();
-$tab=$_GET['tab']??'company'; if(!in_array($tab,['company','features','numbering','tax','currency','branches','warehouses','print'],true))$tab='company';
+$tab=$_GET['tab']??'company'; if(!in_array($tab,['company','features','numbering','tax','currency','branches','warehouses','seller','print'],true))$tab='company';
+try{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS company_sellers (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        company_id INT UNSIGNED NOT NULL,
+        user_id INT UNSIGNED NULL,
+        name VARCHAR(150) NOT NULL,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_by INT UNSIGNED NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY(id),
+        UNIQUE KEY uq_company_seller_name(company_id,name),
+        UNIQUE KEY uq_company_seller_user(company_id,user_id),
+        KEY idx_company_sellers_active(company_id,is_active,name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+}catch(Throwable $e){error_log('Settings seller table: '.$e->getMessage());}
 if($_SERVER['REQUEST_METHOD']==='POST'){
     check_csrf(); $action=$_POST['action']??'';
     try{
@@ -785,6 +801,40 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $name=trim($_POST['name']??'');$code=trim($_POST['code']??'');if($name==='')throw new RuntimeException('Branch name is required.');$pdo->prepare('INSERT INTO branches(company_id,name,code,is_default) VALUES(?,?,?,0)')->execute([$cid,$name,$code]);flash('success','Branch added.');
         } elseif($action==='warehouse'){
             $name=trim($_POST['name']??'');$code=trim($_POST['code']??'');$branch=(int)($_POST['branch_id']??0);$address=trim($_POST['address']??'');if($name==='')throw new RuntimeException('Warehouse name is required.');$pdo->prepare('INSERT INTO warehouses(company_id,branch_id,name,code,address) VALUES(?,?,?,?,?)')->execute([$cid,$branch?:null,$name,$code,$address]);flash('success','Warehouse added.');
+        } elseif($action==='seller_save'){
+            $sellerId=(int)($_POST['seller_id']??0);
+            $name=trim((string)($_POST['name']??''));
+            $userId=(int)($_POST['user_id']??0);
+            $userId=$userId>0?$userId:null;
+            if($userId!==null){
+                $linked=$pdo->prepare("SELECT id,name FROM users WHERE id=? AND company_id=? AND status='active' LIMIT 1");
+                $linked->execute([$userId,$cid]);
+                $linkedUser=$linked->fetch(PDO::FETCH_ASSOC);
+                if(!$linkedUser)throw new RuntimeException('Select an active user from this company.');
+                if($name==='')$name=trim((string)$linkedUser['name']);
+            }
+            if($name==='')throw new RuntimeException('Seller name is required.');
+            if($sellerId>0){
+                $check=$pdo->prepare('SELECT id FROM company_sellers WHERE id=? AND company_id=? LIMIT 1');
+                $check->execute([$sellerId,$cid]);
+                if(!$check->fetchColumn())throw new RuntimeException('Seller not found.');
+                $pdo->prepare('UPDATE company_sellers SET name=?,user_id=? WHERE id=? AND company_id=?')->execute([$name,$userId,$sellerId,$cid]);
+                flash('success','Seller updated.');
+            }else{
+                $pdo->prepare('INSERT INTO company_sellers(company_id,user_id,name,created_by) VALUES(?,?,?,?)')->execute([$cid,$userId,$name,(int)$u['id']]);
+                flash('success','Seller added.');
+            }
+        } elseif($action==='seller_toggle'){
+            $sellerId=(int)($_POST['seller_id']??0);
+            $active=(int)($_POST['is_active']??0)===1?1:0;
+            $st=$pdo->prepare('UPDATE company_sellers SET is_active=? WHERE id=? AND company_id=?');
+            $st->execute([$active,$sellerId,$cid]);
+            if($st->rowCount()<1){
+                $check=$pdo->prepare('SELECT id FROM company_sellers WHERE id=? AND company_id=? LIMIT 1');
+                $check->execute([$sellerId,$cid]);
+                if(!$check->fetchColumn())throw new RuntimeException('Seller not found.');
+            }
+            flash('success',$active?'Seller activated.':'Seller deactivated.');
         }
     }catch(Throwable $e){flash('error',$e->getMessage());}
     redirect('settings?tab='.rawurlencode($tab));
@@ -795,7 +845,7 @@ foreach($defaults as $k=>$v){$defaults[$k]=setting($k,$v,$cid);}
 page_start('Settings'); ?>
 <div class="settings-shell">
 <div class="settings-tabs">
-<a class="<?= $tab==='company'?'active':'' ?>" href="<?=e(url('settings?tab=company'))?>">Company</a><a class="<?= $tab==='features'?'active':'' ?>" href="<?=e(url('settings?tab=features'))?>">Features</a><a class="<?= $tab==='numbering'?'active':'' ?>" href="<?=e(url('settings?tab=numbering'))?>">Invoice Numbering</a><a class="<?= $tab==='tax'?'active':'' ?>" href="<?=e(url('settings?tab=tax'))?>">Tax / VAT</a><a class="<?= $tab==='currency'?'active':'' ?>" href="<?=e(url('settings?tab=currency'))?>">Currencies</a><a class="<?= $tab==='branches'?'active':'' ?>" href="<?=e(url('settings?tab=branches'))?>">Branches</a><a class="<?= $tab==='warehouses'?'active':'' ?>" href="<?=e(url('settings?tab=warehouses'))?>">Warehouses</a><a class="<?= $tab==='print'?'active':'' ?>" href="<?=e(url('settings?tab=print'))?>">Print</a><a href="<?=e(url('team'))?>">Users & Roles</a></div>
+<a class="<?= $tab==='company'?'active':'' ?>" href="<?=e(url('settings?tab=company'))?>">Company</a><a class="<?= $tab==='features'?'active':'' ?>" href="<?=e(url('settings?tab=features'))?>">Features</a><a class="<?= $tab==='numbering'?'active':'' ?>" href="<?=e(url('settings?tab=numbering'))?>">Invoice Numbering</a><a class="<?= $tab==='tax'?'active':'' ?>" href="<?=e(url('settings?tab=tax'))?>">Tax / VAT</a><a class="<?= $tab==='currency'?'active':'' ?>" href="<?=e(url('settings?tab=currency'))?>">Currencies</a><a class="<?= $tab==='branches'?'active':'' ?>" href="<?=e(url('settings?tab=branches'))?>">Branches</a><a class="<?= $tab==='warehouses'?'active':'' ?>" href="<?=e(url('settings?tab=warehouses'))?>">Warehouses</a><a class="<?= $tab==='seller'?'active':'' ?>" href="<?=e(url('settings?tab=seller'))?>">Seller</a><a class="<?= $tab==='print'?'active':'' ?>" href="<?=e(url('settings?tab=print'))?>">Print</a><a href="<?=e(url('team'))?>">Users & Roles</a></div>
 <?php if($tab==='company'): ?>
 <form method="post" class="panel settings-card"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="action" value="company"><div class="settings-card-head"><div><h2>Company Profile</h2><p class="subtle">Default information used across invoices and reports.</p></div><button class="btn primary">Save Changes</button></div><div class="settings-form-grid"><div class="form-group"><label>Company Name*</label><input name="name" value="<?=e($c['name']??'')?>" required></div><div class="form-group"><label>Company Email</label><input type="email" name="email" value="<?=e($c['email']??'')?>"></div><div class="form-group"><label>Phone</label><input name="phone" value="<?=e($c['phone']??'')?>"></div><div class="form-group"><label>Business Type</label><input name="business_type" value="<?=e($c['business_type']??'')?>"></div><div class="form-group"><label>Default Currency</label><select name="currency_code"><option value="BDT" <?=($c['currency_code']==='BDT'?'selected':'')?>>BDT — ৳</option><option value="USD" <?=($c['currency_code']==='USD'?'selected':'')?>>USD — $</option><option value="EUR" <?=($c['currency_code']==='EUR'?'selected':'')?>>EUR — €</option><option value="GBP" <?=($c['currency_code']==='GBP'?'selected':'')?>>GBP — £</option></select></div><div class="form-group"><label>Financial Year</label><select name="financial_year_mode"><option value="july_june" <?=($c['financial_year_mode']==='july_june'?'selected':'')?>>1 July – 30 June</option><option value="jan_dec" <?=($c['financial_year_mode']==='jan_dec'?'selected':'')?>>1 January – 31 December</option></select></div><div class="form-group full"><label>Address</label><textarea name="address" rows="3"><?=e($c['address']??'')?></textarea></div></div></form>
 <div class="grid3 settings-info"><div class="panel"><h3>Admin Account</h3><p><b><?=e($u['name'])?></b></p><p><?=e($u['email'])?></p><span class="status paid">Super Admin</span></div><div class="panel"><h3>Security</h3><p>CSRF protection enabled</p><p>Password hashing enabled</p><p>Company data isolation enabled</p></div><div class="panel"><h3>Team</h3><p>Manage invited users and their access.</p><a class="btn" href="<?=e(url('team'))?>">Manage Users & Roles</a></div></div>
@@ -803,6 +853,84 @@ page_start('Settings'); ?>
 <form method="post" class="panel settings-card"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="action" value="features"><div class="settings-card-head"><div><h2>Business Features</h2><p class="subtle">Optional modules can be enabled when your business needs them.</p></div><button class="btn primary">Save Preferences</button></div><div class="feature-grid"><?php foreach([['enable_branches','Multiple Branches','Enable branch-wise transactions and stock.'],['enable_warehouses','Multiple Warehouses','Enable warehouse-wise stock tracking.'],['enable_multicurrency','Multi Currency','Allow currencies other than the default company currency.'],['enable_tax_vat','Tax / VAT','Show optional tax and VAT controls on invoices.'],['enable_product_weight','Product Weight','Show or hide editable product weight fields and weight totals on Sale Invoices.'],['negative_stock','Negative Stock','Allow sales to continue when stock goes below zero.'] ] as $f):?><label class="feature-toggle"><input type="checkbox" name="<?=$f[0]?>" value="1" <?= $defaults[$f[0]]==='1'?'checked':'' ?>><span><b><?=e($f[1])?></b><small><?=e($f[2])?></small></span></label><?php endforeach;?><div class="form-group"><label>Sale Discount</label><select name="sale_discount_mode"><option value="both" <?=($defaults['sale_discount_mode']==='both'?'selected':'')?>>Item + Invoice level</option><option value="item" <?=($defaults['sale_discount_mode']==='item'?'selected':'')?>>Item level only</option><option value="invoice" <?=($defaults['sale_discount_mode']==='invoice'?'selected':'')?>>Invoice level only</option></select></div><div class="form-group"><label>Purchase Discount</label><select name="purchase_discount_mode"><option value="both" <?=($defaults['purchase_discount_mode']==='both'?'selected':'')?>>Item + Invoice level</option><option value="item" <?=($defaults['purchase_discount_mode']==='item'?'selected':'')?>>Item level only</option><option value="invoice" <?=($defaults['purchase_discount_mode']==='invoice'?'selected':'')?>>Invoice level only</option></select></div></div></form>
 <?php elseif($tab==='numbering'): ?>
 <form method="post" class="panel settings-card"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="action" value="numbering"><div class="settings-card-head"><div><h2>Document Numbering</h2><p class="subtle">Prefixes are used with a minimum two-digit sequence.</p></div><button class="btn primary">Save Numbering</button></div><div class="settings-form-grid numbering-grid"><?php foreach([['sale_prefix','Sales Invoice'],['purchase_prefix','Purchase Bill'],['payment_in_prefix','Payment In'],['payment_out_prefix','Payment Out'],['quotation_prefix','Quotation'],['sale_order_prefix','Sale Order'],['delivery_challan_prefix','Delivery Challan'],['sale_return_prefix','Sale Return / Credit Note'],['purchase_return_prefix','Purchase Return / Debit Note'],['expense_prefix','Expense']] as $f):?><div class="form-group"><label><?=e($f[1])?></label><div class="prefix-input"><input name="<?=$f[0]?>" value="<?=e($defaults[$f[0]])?>"><span>-01</span></div></div><?php endforeach;?></div></form>
+<?php elseif($tab==='seller'):
+    $sellerEditId=(int)($_GET['edit_seller']??0);
+    $sellerEdit=null;
+    if($sellerEditId>0){$st=$pdo->prepare('SELECT * FROM company_sellers WHERE id=? AND company_id=? LIMIT 1');$st->execute([$sellerEditId,$cid]);$sellerEdit=$st->fetch(PDO::FETCH_ASSOC)?:null;}
+    $sellerUserOptions=$pdo->prepare("SELECT id,name,email,role FROM users WHERE company_id=? AND status='active' ORDER BY name,id");
+    $sellerUserOptions->execute([$cid]);$sellerUserRows=$sellerUserOptions->fetchAll(PDO::FETCH_ASSOC);
+    $sellerList=$pdo->prepare('SELECT s.*,u.name linked_user_name,u.email linked_user_email FROM company_sellers s LEFT JOIN users u ON u.id=s.user_id AND u.company_id=s.company_id WHERE s.company_id=? ORDER BY s.is_active DESC,s.name');
+    $sellerList->execute([$cid]);$sellerRows=$sellerList->fetchAll(PDO::FETCH_ASSOC);
+?>
+<div class="grid2">
+  <form method="post" class="panel settings-card">
+    <input type="hidden" name="_csrf" value="<?=csrf_token()?>">
+    <input type="hidden" name="action" value="seller_save">
+    <input type="hidden" name="seller_id" value="<?= (int)($sellerEdit['id']??0) ?>">
+    <div class="settings-card-head">
+      <div><h2><?= $sellerEdit?'Edit Seller':'Add Seller' ?></h2><p class="subtle">Create a salesperson record for this company.</p></div>
+    </div>
+    <div class="form-group">
+      <label>Seller Name*</label>
+      <input id="sellerNameField" name="name" required maxlength="150" value="<?=e((string)($sellerEdit['name']??''))?>" placeholder="Enter seller name">
+    </div>
+    <div class="form-group">
+      <label>Linked Login Account <span class="subtle">(Optional)</span></label>
+      <select id="sellerUserField" name="user_id">
+        <option value="0">No linked account</option>
+        <?php foreach($sellerUserRows as $su): ?>
+          <option value="<?=$su['id']?>" data-user-name="<?=e($su['name'])?>" <?=((int)($sellerEdit['user_id']??0)===(int)$su['id'])?'selected':''?>><?=e($su['name'])?> · <?=e($su['email'])?> (<?=e(ucwords(str_replace('_',' ',$su['role'])))?>)</option>
+        <?php endforeach; ?>
+      </select>
+      <p class="subtle" style="margin-top:5px">Link this Seller to an active team account, or keep the Seller independent of login access.</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button class="btn primary"><?= $sellerEdit?'Update Seller':'Add Seller' ?></button>
+      <?php if($sellerEdit): ?><a class="btn" href="<?=e(url('settings?tab=seller'))?>">Cancel</a><?php endif; ?>
+    </div>
+    <script>
+    (function(){
+      const select=document.getElementById('sellerUserField'),name=document.getElementById('sellerNameField');
+      if(!select||!name)return;
+      select.addEventListener('change',function(){
+        const opt=this.selectedOptions&&this.selectedOptions[0];
+        const linkedName=opt&&opt.dataset.userName||'';
+        if(linkedName&&!name.value.trim())name.value=linkedName;
+      });
+    })();
+    </script>
+  </form>
+  <div class="panel settings-card">
+    <div class="settings-card-head"><div><h2>Seller List</h2><p class="subtle"><?=count($sellerRows)?> sellers configured</p></div></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>SELLER</th><th>LOGIN ACCOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead>
+        <tbody>
+        <?php foreach($sellerRows as $sr): ?>
+          <tr>
+            <td><b><?=e($sr['name'])?></b></td>
+            <td><?=e($sr['linked_user_name']??'—')?></td>
+            <td><span class="status <?=((int)$sr['is_active']===1)?'paid':'muted'?>"><?=((int)$sr['is_active']===1)?'Active':'Inactive'?></span></td>
+            <td>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <a class="btn small-btn" href="<?=e(url('settings?tab=seller&edit_seller='.(int)$sr['id']))?>">Edit</a>
+                <form method="post" style="margin:0">
+                  <input type="hidden" name="_csrf" value="<?=csrf_token()?>">
+                  <input type="hidden" name="action" value="seller_toggle">
+                  <input type="hidden" name="seller_id" value="<?=(int)$sr['id']?>">
+                  <input type="hidden" name="is_active" value="<?=((int)$sr['is_active']===1)?'0':'1'?>">
+                  <button class="btn small-btn" type="submit"><?=((int)$sr['is_active']===1)?'Deactivate':'Activate'?></button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        <?php if(!$sellerRows): ?><tr><td colspan="4" class="subtle">No sellers added yet.</td></tr><?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
 <?php elseif($tab==='print'): ?>
 <form method="post" class="panel settings-card">
 <input type="hidden" name="_csrf" value="<?=csrf_token()?>">
