@@ -910,7 +910,7 @@ page_start('Settings'); ?>
           <tr>
             <td><b><?=e($sr['name'])?></b></td>
             <td><?=e($sr['linked_user_name']??'—')?></td>
-            <td><span class="status <?=((int)$sr['is_active']===1)?'paid':'muted'?>"><?=((int)$sr['is_active']===1)?'Active':'Inactive'?></span></td>
+            <td><span class="status <?=((int)$sr['is_active']===1)?'paid':''?>" <?=((int)$sr['is_active']===1)?'':'style="background:#f1f5f9;color:#64748b"'?>><?=((int)$sr['is_active']===1)?'Active':'Inactive'?></span></td>
             <td>
               <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                 <a class="btn small-btn" href="<?=e(url('settings?tab=seller&edit_seller='.(int)$sr['id']))?>">Edit</a>
