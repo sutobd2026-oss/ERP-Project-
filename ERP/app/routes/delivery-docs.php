@@ -141,8 +141,8 @@ function delivery_challans_list(): void {
             $pdo->beginTransaction();
             $doc=next_document_in_transaction($pdo,$cid,'sale','SI-');
             $saleDue=round(max(0,(float)$source['total']-$sourceAdvance),2);
-            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-              ->execute([$cid,$source['party_id'],'sale',$doc,$source['txn_date'],null,$source['subtotal'],$source['item_discount'],$source['invoice_discount'],$source['tax'],$source['direct_expense'],$source['total'],$sourceAdvance,$saleDue,$source['currency_code'],$saleDue>0?'open':'final','Converted from '.$source['document_no'],$u['id']]);
+            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by,seller_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+              ->execute([$cid,$source['party_id'],'sale',$doc,$source['txn_date'],null,$source['subtotal'],$source['item_discount'],$source['invoice_discount'],$source['tax'],$source['direct_expense'],$source['total'],$sourceAdvance,$saleDue,$source['currency_code'],$saleDue>0?'open':'final','Converted from '.$source['document_no'],$u['id'],$source['seller_id']??null]);
             $tid=(int)$pdo->lastInsertId();
             $ins=$pdo->prepare('INSERT INTO transaction_items(transaction_id,item_id,bundle_parent_transaction_item_id,qty,unit_price,discount,tax,amount,item_description,item_warranty,item_weight_grams) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
             $sourceToSaleItemIds=[];
