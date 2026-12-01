@@ -382,8 +382,8 @@ ensure_product_request_schema();
 function ensure_company_seller_schema_v250(): void {
     static $done=false;
     if($done)return;
-    $done=true;
     $pdo=db();
+
     try{
         $pdo->exec("CREATE TABLE IF NOT EXISTS company_sellers (
             id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -399,17 +399,39 @@ function ensure_company_seller_schema_v250(): void {
             UNIQUE KEY uq_company_seller_user(company_id,user_id),
             KEY idx_company_sellers_active(company_id,is_active,name)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-    }catch(Throwable $e){error_log('v250 company_sellers table: '.$e->getMessage());}
-    foreach(['transactions'=>'seller_id','product_requests'=>'seller_id'] as $table=>$column){
-        try{
-            $cols=$pdo->query("SHOW COLUMNS FROM \`$table\`")->fetchAll(PDO::FETCH_COLUMN,0);
-            if(!in_array($column,$cols,true))$pdo->exec("ALTER TABLE \`$table\` ADD COLUMN \`$column\` INT UNSIGNED NULL");
-        }catch(Throwable $e){error_log('v250 seller column '.$table.'.'.$column.': '.$e->getMessage());}
+    }catch(Throwable $e){
+        error_log('v250 company_sellers table migration failed: '.$e->getMessage());
+        throw new RuntimeException('Seller database setup failed while creating company_sellers. Please run ERP/sql/migration_v250_seller_fields.sql in phpMyAdmin. Details: '.$e->getMessage(),0,$e);
     }
+
+    $hasColumn=function(string $table,string $column)use($pdo):bool{
+        $st=$pdo->prepare('SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?');
+        $st->execute([$table,$column]);
+        return (int)$st->fetchColumn()>0;
+    };
+
+    foreach(['transactions'=>'seller_id','product_requests'=>'seller_id'] as $table=>$column){
+        if(!$hasColumn($table,$column)){
+            try{
+                $pdo->exec("ALTER TABLE $table ADD COLUMN $column INT UNSIGNED NULL");
+            }catch(Throwable $e){
+                error_log('v250 seller column migration failed for '.$table.'.'.$column.': '.$e->getMessage());
+                if(!$hasColumn($table,$column)){
+                    throw new RuntimeException('Seller database update is incomplete: '.$table.'.'.$column.' is missing. Run ERP/sql/migration_v250_seller_fields.sql in phpMyAdmin. Details: '.$e->getMessage(),0,$e);
+                }
+            }
+        }
+        if(!$hasColumn($table,$column)){
+            throw new RuntimeException('Seller database update is incomplete: '.$table.'.'.$column.' is still missing. Run ERP/sql/migration_v250_seller_fields.sql in phpMyAdmin.');
+        }
+    }
+
+    // Indexes are optional for correctness; skip them when an older MySQL build
+    // or an existing index with an equivalent name is encountered.
     try{$pdo->exec('CREATE INDEX idx_transactions_seller ON transactions(company_id,seller_id,txn_type,txn_date)');}catch(Throwable $e){}
     try{$pdo->exec('CREATE INDEX idx_product_requests_seller ON product_requests(company_id,seller_id,request_date)');}catch(Throwable $e){}
+    $done=true;
 }
-ensure_company_seller_schema_v250();
 
 /** Ensure the current login has a default Seller record and return the active list. */
 function company_seller_options_v250(PDO $pdo,int $companyId,array $currentUser,int $preserveSellerId=0): array {
