@@ -139,6 +139,8 @@ function render_delivery_challan_print_preview_direct(array $tx,array $lines,arr
 function delivery_challan_new(): void {
     global $u;
     $cid=(int)$u['company_id']; $pdo=db(); $showProductWeight=setting('enable_product_weight','1',$cid)==='1';
+    $sellerData=company_seller_options_v250($pdo,$cid,$u);
+    $sellerRows=$sellerData['rows']; $defaultSellerId=(int)$sellerData['default_id'];
     try{$cols=$pdo->query('SHOW COLUMNS FROM transaction_items')->fetchAll(PDO::FETCH_COLUMN,0);foreach(['item_description'=>'TEXT NULL','item_warranty'=>'VARCHAR(255) NULL','item_weight_grams'=>'DECIMAL(14,4) NOT NULL DEFAULT 0'] as $col=>$def){if(!in_array($col,$cols,true))$pdo->exec('ALTER TABLE transaction_items ADD COLUMN `'.$col.'` '.$def);}}catch(Throwable $e){error_log('Delivery Challan item metadata schema: '.$e->getMessage());}
     $previewId=(int)($_GET['preview']??0);
     $previewMode=$previewId>0;
@@ -162,6 +164,9 @@ function delivery_challan_new(): void {
             $st=$pdo->prepare('SELECT p.id FROM parties p WHERE p.id=? AND p.company_id=? AND EXISTS(SELECT 1 FROM party_roles pr WHERE pr.party_id=p.id AND pr.role="customer")');
             $st->execute([$party,$cid]); $pr=$st->fetch();
             if(!$pr) throw new RuntimeException('Customer is required.');
+            $sellerData=company_seller_options_v250($pdo,$cid,$u,(int)($existingTx['seller_id']??0));
+            $sellerRows=$sellerData['rows']; $defaultSellerId=(int)$sellerData['default_id'];
+            $sellerId=resolve_company_seller_v250($pdo,$cid,$_POST['seller_id']??0,$defaultSellerId,(int)($existingTx['seller_id']??0));
             $txnDate=transaction_datetime($_POST['txn_date']??null); $dueDate=$_POST['due_date']?:null; $notes=trim($_POST['notes']??'');
             $itemIds=$_POST['item_id']??[]; $qtys=$_POST['qty']??[]; $prices=$_POST['price']??[]; $discs=$_POST['discount']??[]; $amounts=(array)($_POST['amount']??[]);
             $rowKeys=(array)($_POST['bundle_row_key']??[]); $parentKeys=(array)($_POST['bundle_parent_key']??[]); $childFlags=(array)($_POST['bundle_child']??[]); $descriptions=(array)($_POST['item_description']??[]); $warranties=(array)($_POST['item_warranty']??[]); $weightInputs=(array)($_POST['item_weight_kg']??[]);
@@ -229,11 +234,11 @@ function delivery_challan_new(): void {
                 $pdo->prepare('DELETE FROM ledger_entries WHERE transaction_id=? AND company_id=?')->execute([$editId,$cid]);
                 $pdo->prepare('DELETE FROM payment_lines WHERE transaction_id=?')->execute([$editId]);
                 $pdo->prepare('DELETE FROM transaction_items WHERE transaction_id=?')->execute([$editId]);
-                $pdo->prepare('UPDATE transactions SET party_id=?,document_no=?,txn_date=?,due_date=?,subtotal=?,item_discount=?,invoice_discount=?,tax=?,direct_expense=?,total=?,paid=?,due=?,currency_code=?,status=?,notes=? WHERE id=? AND company_id=? AND txn_type="delivery_challan" AND deleted_at IS NULL')->execute([$party,$doc,$txnDate,$dueDate,$subtotal,$itemDisc,$invDisc,0,$shipping,$total,$advance,$cod,$u['currency_code'],$cod<=0.0001?'paid':'open',$notes,$editId,$cid]);
+                $pdo->prepare('UPDATE transactions SET party_id=?,document_no=?,txn_date=?,due_date=?,subtotal=?,item_discount=?,invoice_discount=?,tax=?,direct_expense=?,total=?,paid=?,due=?,currency_code=?,status=?,notes=?,seller_id=? WHERE id=? AND company_id=? AND txn_type="delivery_challan" AND deleted_at IS NULL')->execute([$party,$doc,$txnDate,$dueDate,$subtotal,$itemDisc,$invDisc,0,$shipping,$total,$advance,$cod,$u['currency_code'],$cod<=0.0001?'paid':'open',$notes,$sellerId,$editId,$cid]);
                 $tid=$editId;
             }else{
-                $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-                    ->execute([$cid,$party,'delivery_challan',$doc,$txnDate,$dueDate,$subtotal,$itemDisc,$invDisc,0,$shipping,$total,$advance,$cod,$u['currency_code'],$cod<=0.0001?'paid':'open',$notes,$u['id']]);
+                $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,item_discount,invoice_discount,tax,direct_expense,total,paid,due,currency_code,status,notes,created_by,seller_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                    ->execute([$cid,$party,'delivery_challan',$doc,$txnDate,$dueDate,$subtotal,$itemDisc,$invDisc,0,$shipping,$total,$advance,$cod,$u['currency_code'],$cod<=0.0001?'paid':'open',$notes,$u['id'],$sellerId]);
                 $tid=(int)$pdo->lastInsertId();
             }
             $insParent=$pdo->prepare('INSERT INTO transaction_items(transaction_id,item_id,bundle_parent_transaction_item_id,qty,unit_price,discount,tax,amount,item_description,item_warranty,item_weight_grams) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
@@ -392,6 +397,9 @@ function delivery_challan_new(): void {
         $pq=$pdo->prepare('SELECT * FROM payment_lines WHERE transaction_id=? ORDER BY id');$pq->execute([$editId]);$editPayments=$pq->fetchAll();
         $editMode=true;
     }
+    $sellerData=company_seller_options_v250($pdo,$cid,$u,(int)($editTx['seller_id']??0));
+    $sellerRows=$sellerData['rows']; $defaultSellerId=(int)$sellerData['default_id'];
+    $selectedSellerId=(int)($editTx['seller_id']??$defaultSellerId); if($selectedSellerId<=0)$selectedSellerId=$defaultSellerId;
     $partySt=$pdo->prepare('SELECT p.id,p.name,p.phone FROM parties p WHERE p.company_id=? AND EXISTS(SELECT 1 FROM party_roles pr WHERE pr.party_id=p.id AND pr.role="customer") ORDER BY p.name'); $partySt->execute([$cid]); $parties=$partySt->fetchAll();
     $bankSt=$pdo->prepare('SELECT id,name,bank_name,account_number FROM bank_accounts WHERE company_id=? AND active=1 ORDER BY name'); $bankSt->execute([$cid]); $advanceBanks=$bankSt->fetchAll();
     // Delivery Challan uses a dedicated, minimal item query so item selection
@@ -587,6 +595,7 @@ function delivery_challan_new(): void {
       <div class="dc-summary-grid">
         <div class="dc-summary-spacer dc-description-box">
           <div class="form-group"><label>Add Description</label><textarea name="notes" rows="3" placeholder="Optional delivery note"><?=e($editMode?(string)($editTx['notes']??''):'')?></textarea></div>
+          <?php render_company_seller_select_v250($sellerRows,$selectedSellerId); ?>
         </div>
         <div class="dc-summary-box">
           <div class="dc-field"><label>Discount</label><input id="dcInvDisc" type="number" name="invoice_discount" min="0" step="0.01" value="<?=e((string)($editMode?(float)$editTx['invoice_discount']:0))?>"></div>
