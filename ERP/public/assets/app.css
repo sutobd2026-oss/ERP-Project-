@@ -2167,3 +2167,44 @@ body:has(.sale-invoice-ui) .sale-invoice-ui .entry-table tbody tr:not(.bundle-ch
 body:has(.sale-invoice-ui) .sale-invoice-ui .entry-table tbody tr:not(.bundle-child-row) td:nth-child(2) .item-picker-cell > .serial-trigger-btn[hidden]{
   display:none!important;
 }
+
+
+/* v250: consistent Seller selector below document descriptions. */
+.seller-description-stack,
+.document-note-seller-stack{
+  display:flex!important;
+  flex-direction:column!important;
+  gap:8px!important;
+  min-width:0!important;
+}
+.seller-select-field{
+  width:100%!important;
+  min-width:0!important;
+  margin:0!important;
+}
+.seller-select-field label{
+  display:block!important;
+  margin:0 0 5px!important;
+  color:#627189!important;
+  font-size:12px!important;
+  font-weight:600!important;
+}
+.seller-select-field select{
+  display:block!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  height:38px!important;
+  box-sizing:border-box!important;
+  padding:0 10px!important;
+  border:1px solid #cfd9e5!important;
+  border-radius:7px!important;
+  background:#fff!important;
+  color:#253347!important;
+  font-size:13px!important;
+}
+.seller-select-field select:focus{
+  outline:none!important;
+  border-color:#7db7ea!important;
+  box-shadow:0 0 0 2px rgba(22,134,234,.08)!important;
+}
