@@ -374,7 +374,7 @@ function ensure_serial_schema(): void {
                   ON tx.id=sm.transaction_id AND tx.company_id=sm.company_id
                 WHERE sm.transaction_id IS NOT NULL
                   AND sm.movement_type IN ('sale','purchase')
-                  AND tx.id IS NULL
+                  AND (tx.id IS NULL OR tx.deleted_at IS NOT NULL)
                 GROUP BY sm.company_id,sm.item_id,sm.transaction_id,sm.movement_type
             ) orphan
             LEFT JOIN (
