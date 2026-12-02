@@ -391,6 +391,82 @@ function ensure_serial_schema(): void {
 }
 ensure_serial_schema();
 
+/**
+ * v252: Independently reconcile incomplete stock reversals for deleted
+ * Sale/Purchase transactions. This runs separately from serial schema repair
+ * so an optional serial-table issue cannot silently skip stock reconciliation.
+ * Existing reversal quantities are included, making each pass idempotent.
+ */
+function ensure_deleted_stock_reversals_v252(): void {
+    static $done=false;
+    if($done)return;
+    $done=true;
+    $pdo=db();
+
+    $reversalTotals = 'SELECT company_id,item_id,note,SUM(quantity) reversed_qty
+        FROM stock_movements
+        WHERE transaction_id IS NULL AND movement_type="reversal"
+        GROUP BY company_id,item_id,note';
+
+    // A deleted Sale has negative source movements; its complete reversal is positive.
+    try {
+        $pdo->exec("INSERT INTO stock_movements(company_id,item_id,transaction_id,movement_date,quantity,unit_price,movement_type,note)
+            SELECT src.company_id,src.item_id,NULL,CURDATE(),
+                   (-src.source_qty-COALESCE(rv.reversed_qty,0)),
+                   src.unit_price,'reversal',src.reversal_note
+            FROM (
+                SELECT sm.company_id,sm.item_id,sm.transaction_id,
+                       SUM(sm.quantity) source_qty,
+                       MAX(COALESCE(sm.unit_price,0)) unit_price,
+                       CONCAT('Reversal of deleted sale SI#',sm.transaction_id) reversal_note
+                FROM stock_movements sm
+                LEFT JOIN transactions t
+                  ON t.id=sm.transaction_id AND t.company_id=sm.company_id
+                WHERE sm.transaction_id IS NOT NULL
+                  AND sm.movement_type='sale'
+                  AND (t.id IS NULL OR t.deleted_at IS NOT NULL)
+                GROUP BY sm.company_id,sm.item_id,sm.transaction_id
+            ) src
+            LEFT JOIN ($reversalTotals) rv
+              ON rv.company_id=src.company_id
+             AND rv.item_id=src.item_id
+             AND rv.note=src.reversal_note
+            WHERE ABS(-src.source_qty-COALESCE(rv.reversed_qty,0))>0.000001");
+    } catch(Throwable $e) {
+        error_log('v252 deleted Sale stock reconciliation failed: '.$e->getMessage());
+    }
+
+    // A deleted Purchase has positive source movements; its complete reversal is negative.
+    try {
+        $pdo->exec("INSERT INTO stock_movements(company_id,item_id,transaction_id,movement_date,quantity,unit_price,movement_type,note)
+            SELECT src.company_id,src.item_id,NULL,CURDATE(),
+                   (-src.source_qty-COALESCE(rv.reversed_qty,0)),
+                   src.unit_price,'reversal',src.reversal_note
+            FROM (
+                SELECT sm.company_id,sm.item_id,sm.transaction_id,
+                       SUM(sm.quantity) source_qty,
+                       MAX(COALESCE(sm.unit_price,0)) unit_price,
+                       CONCAT('Reversal of deleted purchase ',
+                              COALESCE(NULLIF(MAX(t.document_no),''),NULLIF(MAX(sm.note),''),CONCAT('transaction #',sm.transaction_id))) reversal_note
+                FROM stock_movements sm
+                LEFT JOIN transactions t
+                  ON t.id=sm.transaction_id AND t.company_id=sm.company_id
+                WHERE sm.transaction_id IS NOT NULL
+                  AND sm.movement_type='purchase'
+                  AND (t.id IS NULL OR t.deleted_at IS NOT NULL)
+                GROUP BY sm.company_id,sm.item_id,sm.transaction_id
+            ) src
+            LEFT JOIN ($reversalTotals) rv
+              ON rv.company_id=src.company_id
+             AND rv.item_id=src.item_id
+             AND rv.note=src.reversal_note
+            WHERE ABS(-src.source_qty-COALESCE(rv.reversed_qty,0))>0.000001");
+    } catch(Throwable $e) {
+        error_log('v252 deleted Purchase stock reconciliation failed: '.$e->getMessage());
+    }
+}
+ensure_deleted_stock_reversals_v252();
+
 /** v175: Product Request module. Request-only records do not post accounting/stock until conversion to Sale. */
 function ensure_product_request_schema(): void {
     static $done=false;
