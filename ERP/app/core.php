@@ -334,6 +334,18 @@ function ensure_serial_schema(): void {
     try {
         $pdo->exec("CREATE TABLE IF NOT EXISTS item_serials (id INT UNSIGNED NOT NULL AUTO_INCREMENT, company_id INT UNSIGNED NOT NULL, item_id INT UNSIGNED NOT NULL, serial_number VARCHAR(191) NOT NULL, status ENUM('available','sold','void') NOT NULL DEFAULT 'available', purchase_transaction_id INT UNSIGNED NULL, sale_transaction_id INT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY(id), UNIQUE KEY uq_item_serial(company_id,item_id,serial_number), KEY idx_item_serial_status(company_id,item_id,status), KEY idx_item_serial_number(company_id,serial_number)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         $pdo->exec("CREATE TABLE IF NOT EXISTS transaction_item_serials (id INT UNSIGNED NOT NULL AUTO_INCREMENT, company_id INT UNSIGNED NOT NULL, transaction_id INT UNSIGNED NOT NULL, transaction_item_id INT UNSIGNED NOT NULL, serial_id INT UNSIGNED NOT NULL, movement_type ENUM('purchase','sale','purchase_return','sale_return') NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(id), UNIQUE KEY uq_txn_serial(transaction_id,serial_id), KEY idx_tis_company(company_id,transaction_id), KEY idx_tis_serial(serial_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+        // v251 repair: older Sale deletion released stock movements but left linked
+        // serials marked sold. Only release serials still owned by that deleted Sale.
+        $pdo->exec("UPDATE item_serials isx
+            JOIN transaction_item_serials tis
+              ON tis.serial_id=isx.id AND tis.company_id=isx.company_id
+             AND tis.transaction_id=isx.sale_transaction_id
+             AND tis.movement_type='sale'
+            JOIN transactions t
+              ON t.id=tis.transaction_id AND t.company_id=tis.company_id
+            SET isx.status='available', isx.sale_transaction_id=NULL
+            WHERE isx.status='sold' AND t.txn_type='sale' AND t.deleted_at IS NOT NULL");
     } catch (Throwable $e) {}
 }
 ensure_serial_schema();
