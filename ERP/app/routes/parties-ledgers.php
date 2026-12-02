@@ -660,12 +660,7 @@ if($route==='item-ledger'){
     $st=$pdo->prepare('SELECT sm.id,sm.movement_date,sm.quantity,sm.unit_price,sm.movement_type,sm.note
             FROM stock_movements sm
             WHERE sm.company_id=? AND sm.item_id=?
-              AND (sm.transaction_id IS NULL OR EXISTS (
-                  SELECT 1 FROM transactions st
-                  WHERE st.id=sm.transaction_id
-                    AND st.company_id=sm.company_id
-                    
-              ))
+              
             ORDER BY sm.movement_date,sm.id');
     $st->execute([$cid,$itemId]); $moves=$st->fetchAll();
     $running=0.0; foreach($moves as &$mv){$running+=(float)$mv['quantity'];$mv['running_stock']=$running;} unset($mv);
