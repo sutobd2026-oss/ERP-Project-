@@ -395,6 +395,16 @@ if($route==='sales'){
 
                 $pdo->beginTransaction();
 
+                // Release serial numbers sold by this invoice. Keep transaction_item_serials
+                // as an audit trail so Recycle Bin restore can claim them again safely.
+                $releaseSerials=$pdo->prepare('UPDATE item_serials isx
+                    JOIN transaction_item_serials tis
+                      ON tis.serial_id=isx.id AND tis.company_id=isx.company_id
+                    SET isx.status="available", isx.sale_transaction_id=NULL
+                    WHERE tis.company_id=? AND tis.transaction_id=? AND tis.movement_type="sale"
+                      AND isx.status="sold" AND isx.sale_transaction_id=?');
+                $releaseSerials->execute([$cid,$txId,$txId]);
+
                 // Soft delete the source transaction.
                 $pdo->prepare('UPDATE transactions SET deleted_at=NOW() WHERE id=? AND company_id=?')->execute([$txId,$cid]);
 
