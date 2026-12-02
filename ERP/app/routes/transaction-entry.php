@@ -1039,7 +1039,7 @@ if($route==='transaction-save'&&$_SERVER['REQUEST_METHOD']==='POST'){
             $pdo->prepare('DELETE FROM payment_lines WHERE transaction_id=?')->execute([$txId]);
             $oldSerials=$pdo->prepare('SELECT tis.serial_id,isx.sale_transaction_id,isx.purchase_transaction_id FROM transaction_item_serials tis JOIN item_serials isx ON isx.id=tis.serial_id WHERE tis.transaction_id=? AND tis.company_id=?');$oldSerials->execute([$txId,$cid]);$oldSerialRows=$oldSerials->fetchAll();
             foreach($oldSerialRows as $os){if($type==='purchase' && !empty($os['sale_transaction_id']))throw new RuntimeException('This purchase cannot be edited because a serial number from it has already been sold.');}
-            if($oldSerialRows){$pdo->prepare('UPDATE item_serials SET status=CASE WHEN purchase_transaction_id=? THEN "available" ELSE status END,sale_transaction_id=NULL WHERE id IN (SELECT serial_id FROM transaction_item_serials WHERE transaction_id=? AND company_id=?)')->execute([$txId,$txId,$cid]);}
+            if($oldSerialRows){$pdo->prepare('UPDATE item_serials SET status=CASE WHEN purchase_transaction_id=? OR sale_transaction_id=? THEN "available" ELSE status END,sale_transaction_id=CASE WHEN sale_transaction_id=? THEN NULL ELSE sale_transaction_id END WHERE id IN (SELECT serial_id FROM transaction_item_serials WHERE transaction_id=? AND company_id=?)')->execute([$txId,$txId,$txId,$txId,$cid]);}
             $pdo->prepare('DELETE FROM transaction_item_serials WHERE transaction_id=? AND company_id=?')->execute([$txId,$cid]);
             $pdo->prepare('DELETE FROM transaction_items WHERE transaction_id=?')->execute([$txId]);
             $pdo->prepare('DELETE FROM stock_movements WHERE company_id=? AND transaction_id=?')->execute([$cid,$txId]);
