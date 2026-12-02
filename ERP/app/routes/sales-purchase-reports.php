@@ -576,13 +576,13 @@ function report_rows(string $report,int $cid,string $from,string $to,?int $party
                          SELECT 1 FROM transactions st
                          WHERE st.id=sm.transaction_id
                            AND st.company_id=sm.company_id
-                           AND st.deleted_at IS NULL
+                           
                      ))),0) stock,i.purchase_price,ROUND(COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.company_id=i.company_id AND sm.item_id=i.id
                      AND (sm.transaction_id IS NULL OR EXISTS (
                          SELECT 1 FROM transactions st
                          WHERE st.id=sm.transaction_id
                            AND st.company_id=sm.company_id
-                           AND st.deleted_at IS NULL
+                           
                      ))),0)*i.purchase_price,2) stock_value,i.low_stock_limit FROM items i WHERE i.company_id=? AND i.active=1 ORDER BY i.name');$q->execute([$cid]);return $q->fetchAll();})(),
         'cash_book' => (function()use($pdo,$cid,$from,$to){$q=$pdo->prepare('SELECT entry_date date,account_name account,debit,credit,memo FROM ledger_entries WHERE company_id=? AND account_code IN("1000","1100") AND entry_date BETWEEN ? AND ? ORDER BY entry_date,id');$q->execute([$cid,$from,$to]);return $q->fetchAll();})(),
         'bank_book' => (function()use($pdo,$cid,$from,$to){$q=$pdo->prepare('SELECT entry_date date,account_name account,debit,credit,memo FROM ledger_entries WHERE company_id=? AND (account_code IN("1010","1110") OR account_name LIKE "Bank - %") AND entry_date BETWEEN ? AND ? ORDER BY entry_date,id');$q->execute([$cid,$from,$to]);return $q->fetchAll();})(),
