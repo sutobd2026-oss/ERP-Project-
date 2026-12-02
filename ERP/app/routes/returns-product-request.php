@@ -1896,7 +1896,7 @@ function document_module(string $type,string $title,string $prefix,string $party
 
 
 function product_request_stock(PDO $pdo,int $cid,int $itemId): float {
-    $st=$pdo->prepare('SELECT COALESCE(SUM(sm.quantity),0) FROM stock_movements sm WHERE sm.company_id=? AND sm.item_id=? AND (sm.transaction_id IS NULL OR EXISTS(SELECT 1 FROM transactions t WHERE t.id=sm.transaction_id AND t.company_id=sm.company_id AND t.deleted_at IS NULL))');
+    $st=$pdo->prepare('SELECT COALESCE(SUM(sm.quantity),0) FROM stock_movements sm WHERE sm.company_id=? AND sm.item_id=? AND (sm.transaction_id IS NULL OR EXISTS(SELECT 1 FROM transactions t WHERE t.id=sm.transaction_id AND t.company_id=sm.company_id ))');
     $st->execute([$cid,$itemId]);
     return (float)$st->fetchColumn();
 }
