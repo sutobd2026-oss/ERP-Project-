@@ -15,9 +15,23 @@ if($route==='serial-search-api'){
     if($itemId<=0){http_response_code(422);echo json_encode(['ok'=>false,'error'=>'Invalid item.']);exit;}
     $st=db()->prepare('SELECT id,serial_tracked FROM items WHERE id=? AND company_id=? AND active=1 LIMIT 1');$st->execute([$itemId,$cid]);$it=$st->fetch();
     if(!$it||!(int)$it['serial_tracked']){echo json_encode(['ok'=>true,'items'=>[]],JSON_UNESCAPED_UNICODE);exit;}
+
+    // Cap serial choices to the same stock ledger displayed by Items.
+    $stockSt=db()->prepare('SELECT COALESCE(SUM(sm.quantity),0)
+        FROM stock_movements sm
+        WHERE sm.company_id=? AND sm.item_id=?
+          AND (sm.transaction_id IS NULL OR EXISTS(
+              SELECT 1 FROM transactions st
+              WHERE st.id=sm.transaction_id AND st.company_id=sm.company_id
+          ))');
+    $stockSt->execute([$cid,$itemId]);
+    $stockQty=max(0,(int)floor((float)$stockSt->fetchColumn()+0.000001));
+    if($stockQty<=0){echo json_encode(['ok'=>true,'items'=>[],'stock_quantity'=>0],JSON_UNESCAPED_UNICODE);exit;}
+
     $sql='SELECT id,serial_number FROM item_serials WHERE company_id=? AND item_id=? AND status="available"';$params=[$cid,$itemId];
-    if($q!==''){$sql.=' AND serial_number LIKE ?';$params[]='%'.$q.'%';}$sql.=' ORDER BY id DESC LIMIT 50';
-    $st=db()->prepare($sql);$st->execute($params);echo json_encode(['ok'=>true,'items'=>$st->fetchAll()],JSON_UNESCAPED_UNICODE);exit;
+    if($q!==''){$sql.=' AND serial_number LIKE ?';$params[]='%'.$q.'%';}
+    $sql.=' ORDER BY id DESC LIMIT '.$stockQty;
+    $st=db()->prepare($sql);$st->execute($params);echo json_encode(['ok'=>true,'items'=>$st->fetchAll(),'stock_quantity'=>$stockQty],JSON_UNESCAPED_UNICODE);exit;
 }
 
 if($route==='transactions'){
