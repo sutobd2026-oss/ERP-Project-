@@ -648,34 +648,46 @@ page_start('Items');
         <?php if($selected):
           $txRows=[];
           try{
-            $tx=$pdo->prepare('SELECT
-                CASE WHEN t.txn_type IN ("sale","purchase") THEN t.id ELSE NULL END source_transaction_id,
-                CASE WHEN sm.transaction_id IS NULL THEN sm.id ELSE NULL END stock_movement_id,
-                sm.transaction_id raw_transaction_id,
-                sm.movement_date txn_date,
-                COALESCE(t.txn_type,sm.movement_type) txn_type,
-                COALESCE(NULLIF(t.document_no,""),CONCAT("STK-",sm.id)) document_no,
-                t.deleted_at,
-                sm.quantity qty,
-                COALESCE(sm.unit_price,i.purchase_price) unit_price,
-                CASE
-                  WHEN t.id IS NULL AND sm.transaction_id IS NOT NULL THEN "unlinked"
-                  WHEN t.deleted_at IS NOT NULL THEN "deleted"
-                  ELSE COALESCE(t.status,"Final")
-                END status,
-                COALESCE(p.name,NULLIF(sm.note,""),CASE sm.movement_type
-                  WHEN "manual_add" THEN "Stock Adjustment (Add)"
-                  WHEN "manual_reduce" THEN "Stock Adjustment (Reduce)"
-                  WHEN "opening_adjustment" THEN "Opening Stock Adjustment"
-                  ELSE REPLACE(sm.movement_type,"_"," ")
-                END) party_name
-              FROM stock_movements sm
-              JOIN items i ON i.id=sm.item_id
-              LEFT JOIN transactions t ON t.id=sm.transaction_id AND t.company_id=sm.company_id
-              LEFT JOIN parties p ON p.id=t.party_id
-              WHERE sm.item_id=? AND sm.company_id=?
-              ORDER BY sm.movement_date DESC,sm.id DESC LIMIT 200');
-            $tx->execute([$selected['id'],$cid]);$txRows=$tx->fetchAll();
+            if(($selected['item_type']??'product')==='service'){
+              $tx=$pdo->prepare('SELECT t.id source_transaction_id,NULL stock_movement_id,NULL raw_transaction_id,t.txn_date,t.txn_type,t.document_no,t.deleted_at,ti.qty,ti.unit_price,CASE WHEN t.deleted_at IS NULL THEN t.status ELSE "deleted" END status,p.name party_name
+                FROM transaction_items ti
+                JOIN transactions t ON t.id=ti.transaction_id
+                LEFT JOIN parties p ON p.id=t.party_id
+                WHERE ti.item_id=? AND t.company_id=?
+                ORDER BY t.txn_date DESC,t.id DESC LIMIT 200');
+              $tx->execute([$selected['id'],$cid]);
+            }else{
+              $tx=$pdo->prepare('SELECT
+                  CASE WHEN t.txn_type IN ("sale","purchase") THEN t.id ELSE NULL END source_transaction_id,
+                  CASE WHEN sm.transaction_id IS NULL THEN sm.id ELSE NULL END stock_movement_id,
+                  sm.transaction_id raw_transaction_id,
+                  sm.movement_date txn_date,
+                  COALESCE(t.txn_type,sm.movement_type) txn_type,
+                  COALESCE(NULLIF(t.document_no,""),CONCAT("STK-",sm.id)) document_no,
+                  t.deleted_at,
+                  sm.quantity qty,
+                  COALESCE(sm.unit_price,i.purchase_price) unit_price,
+                  CASE
+                    WHEN t.id IS NULL AND sm.transaction_id IS NOT NULL THEN "unlinked"
+                    WHEN t.deleted_at IS NOT NULL THEN "deleted"
+                    ELSE COALESCE(t.status,"Final")
+                  END status,
+                  COALESCE(p.name,NULLIF(sm.note,""),CASE sm.movement_type
+                    WHEN "manual_add" THEN "Stock Adjustment (Add)"
+                    WHEN "manual_reduce" THEN "Stock Adjustment (Reduce)"
+                    WHEN "opening_adjustment" THEN "Opening Stock Adjustment"
+                    ELSE REPLACE(sm.movement_type,"_"," ")
+                  END) party_name
+                FROM stock_movements sm
+                JOIN items i ON i.id=sm.item_id
+                LEFT JOIN transactions t ON t.id=sm.transaction_id AND t.company_id=sm.company_id
+                LEFT JOIN parties p ON p.id=t.party_id
+                WHERE sm.item_id=? AND sm.company_id=?
+                ORDER BY sm.movement_date DESC,sm.id DESC LIMIT 200');
+              $tx->execute([$selected['id'],$cid]);$txRows=$tx->fetchAll();
+  
+            }
+            $txRows=$tx->fetchAll();
           }catch(Throwable $e){ error_log('Items transaction panel failed: '.$e->getMessage()); $txRows=[]; }
         ?><div class="item-detail-card panel">
             <div class="item-detail-top">
