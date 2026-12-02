@@ -83,7 +83,7 @@ page_start('Items');
                              SELECT 1 FROM transactions st
                              WHERE st.id=sm.transaction_id
                                AND st.company_id=sm.company_id
-                               AND st.deleted_at IS NULL
+                               
                          ))),0) current_stock FROM items i LEFT JOIN categories c ON c.id=i.category_id LEFT JOIN units u ON u.id=i.unit_id WHERE i.id=? AND i.company_id=? LIMIT 1');
             $st->execute([$vid,$cid]);$selected=$st->fetch()?:null;
             if($selected && $selected['item_type']==='product') $selected['bundle_components']=bundle_components_for_parent($pdo,$cid,(int)$selected['id']);
@@ -434,7 +434,7 @@ page_start('Items');
                                          WHERE sm.company_id=i.company_id AND sm.item_id=i.id
                                            AND (sm.transaction_id IS NULL OR EXISTS(
                                                SELECT 1 FROM transactions st
-                                               WHERE st.id=sm.transaction_id AND st.company_id=sm.company_id AND st.deleted_at IS NULL
+                                               WHERE st.id=sm.transaction_id AND st.company_id=sm.company_id 
                                            ))),0) current_stock
                                FROM item_categories ic
                                JOIN items i ON i.id=ic.item_id AND i.company_id=? AND i.active=1
