@@ -335,8 +335,7 @@ function ensure_serial_schema(): void {
         $pdo->exec("CREATE TABLE IF NOT EXISTS item_serials (id INT UNSIGNED NOT NULL AUTO_INCREMENT, company_id INT UNSIGNED NOT NULL, item_id INT UNSIGNED NOT NULL, serial_number VARCHAR(191) NOT NULL, status ENUM('available','sold','void') NOT NULL DEFAULT 'available', purchase_transaction_id INT UNSIGNED NULL, sale_transaction_id INT UNSIGNED NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY(id), UNIQUE KEY uq_item_serial(company_id,item_id,serial_number), KEY idx_item_serial_status(company_id,item_id,status), KEY idx_item_serial_number(company_id,serial_number)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         $pdo->exec("CREATE TABLE IF NOT EXISTS transaction_item_serials (id INT UNSIGNED NOT NULL AUTO_INCREMENT, company_id INT UNSIGNED NOT NULL, transaction_id INT UNSIGNED NOT NULL, transaction_item_id INT UNSIGNED NOT NULL, serial_id INT UNSIGNED NOT NULL, movement_type ENUM('purchase','sale','purchase_return','sale_return') NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(id), UNIQUE KEY uq_txn_serial(transaction_id,serial_id), KEY idx_tis_company(company_id,transaction_id), KEY idx_tis_serial(serial_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-        // v251 repair: older Sale deletion released stock movements but left linked
-        // serials marked sold. Only release serials still owned by that deleted Sale.
+        // Release serials belonging to soft-deleted Sale invoices.
         $pdo->exec("UPDATE item_serials isx
             JOIN transaction_item_serials tis
               ON tis.serial_id=isx.id AND tis.company_id=isx.company_id
@@ -346,6 +345,48 @@ function ensure_serial_schema(): void {
               ON t.id=tis.transaction_id AND t.company_id=tis.company_id
             SET isx.status='available', isx.sale_transaction_id=NULL
             WHERE isx.status='sold' AND t.txn_type='sale' AND t.deleted_at IS NOT NULL");
+
+        // If a Sale was permanently removed from Recycle Bin, its serial may still
+        // point to the now-missing transaction. Release only those orphaned sale serials.
+        $pdo->exec("UPDATE item_serials isx
+            LEFT JOIN transactions st
+              ON st.id=isx.sale_transaction_id AND st.company_id=isx.company_id
+            SET isx.status='available', isx.sale_transaction_id=NULL
+            WHERE isx.status='sold' AND isx.sale_transaction_id IS NOT NULL AND st.id IS NULL");
+
+        // Reconcile orphaned Sale/Purchase stock movements left by permanent
+        // Recycle Bin deletion. Existing reversal rows are subtracted first so
+        // this repair is idempotent and never adds a duplicate full reversal.
+        $pdo->exec("INSERT INTO stock_movements(company_id,item_id,transaction_id,movement_date,quantity,unit_price,movement_type,note)
+            SELECT orphan.company_id,orphan.item_id,NULL,CURDATE(),
+                   (-orphan.total_qty-COALESCE(rev.total_reversed,0)),
+                   orphan.unit_price,'reversal',orphan.reversal_note
+            FROM (
+                SELECT sm.company_id,sm.item_id,sm.transaction_id,sm.movement_type,
+                       SUM(sm.quantity) total_qty,
+                       MAX(COALESCE(sm.unit_price,0)) unit_price,
+                       CASE
+                         WHEN sm.movement_type='sale' THEN CONCAT('Reversal of deleted sale SI#',sm.transaction_id)
+                         ELSE CONCAT('Reversal of deleted purchase ',COALESCE(NULLIF(MAX(sm.note),''),CONCAT('transaction #',sm.transaction_id)))
+                       END reversal_note
+                FROM stock_movements sm
+                LEFT JOIN transactions tx
+                  ON tx.id=sm.transaction_id AND tx.company_id=sm.company_id
+                WHERE sm.transaction_id IS NOT NULL
+                  AND sm.movement_type IN ('sale','purchase')
+                  AND tx.id IS NULL
+                GROUP BY sm.company_id,sm.item_id,sm.transaction_id,sm.movement_type
+            ) orphan
+            LEFT JOIN (
+                SELECT company_id,item_id,note,SUM(quantity) total_reversed
+                FROM stock_movements
+                WHERE transaction_id IS NULL AND movement_type='reversal'
+                GROUP BY company_id,item_id,note
+            ) rev
+              ON rev.company_id=orphan.company_id
+             AND rev.item_id=orphan.item_id
+             AND rev.note=orphan.reversal_note
+            WHERE ABS(-orphan.total_qty-COALESCE(rev.total_reversed,0))>0.000001");
     } catch (Throwable $e) {}
 }
 ensure_serial_schema();
