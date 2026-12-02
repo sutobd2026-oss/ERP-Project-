@@ -1432,11 +1432,8 @@ function get_items(int $cid): array {
         $stock=$pdo->prepare('SELECT sm.item_id, COALESCE(SUM(sm.quantity),0) qty
             FROM stock_movements sm
             WHERE sm.company_id=?
-              AND (sm.transaction_id IS NULL OR sm.transaction_id IN (
-                    SELECT t.id FROM transactions t WHERE t.company_id=?
-                ))
             GROUP BY sm.item_id');
-        $stock->execute([$cid,$cid]);
+        $stock->execute([$cid]);
         $map=[];
         foreach($stock->fetchAll(PDO::FETCH_ASSOC) as $s){
             $map[(int)$s['item_id']]=(float)$s['qty'];
