@@ -1031,10 +1031,7 @@ if($route==='transaction-save'&&$_SERVER['REQUEST_METHOD']==='POST'){
                 $stockBalanceSt=$pdo->prepare('SELECT COALESCE(SUM(sm.quantity),0)
                     FROM stock_movements sm
                     WHERE sm.company_id=? AND sm.item_id=?
-                      AND (sm.transaction_id IS NULL OR EXISTS(
-                          SELECT 1 FROM transactions st
-                          WHERE st.id=sm.transaction_id AND st.company_id=sm.company_id
-                      ))');
+                      ');
                 $oldSaleMovementSt=$pdo->prepare('SELECT COALESCE(SUM(quantity),0)
                     FROM stock_movements WHERE company_id=? AND item_id=? AND transaction_id=?');
                 foreach($serialStockNeed as $stockItemId=>$requiredQty){
