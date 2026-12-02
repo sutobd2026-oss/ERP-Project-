@@ -582,18 +582,8 @@ function report_rows(string $report,int $cid,string $from,string $to,?int $party
         'supplier_outstanding' => (function()use($pdo,$cid){$q=$pdo->prepare('SELECT p.name party,p.phone,ROUND(p.opening_balance + COALESCE((SELECT SUM(CASE WHEN t.txn_type="purchase" THEN t.due WHEN t.txn_type="payment_out" THEN -t.total WHEN t.txn_type="purchase_return" THEN -t.total ELSE 0 END) FROM transactions t WHERE t.company_id=p.company_id AND t.party_id=p.id AND t.deleted_at IS NULL AND t.txn_date<=CURDATE()),0),2) outstanding FROM parties p WHERE p.company_id=? AND EXISTS(SELECT 1 FROM party_roles pr WHERE pr.party_id=p.id AND pr.role="supplier") ORDER BY outstanding DESC,p.name');$q->execute([$cid]);return $q->fetchAll();})(),
         'party_ledger' => (function()use($pdo,$cid,$from,$to,$partyId){if(!$partyId)return []; $q=$pdo->prepare('SELECT t.txn_date date,t.document_no document,t.txn_type type,t.total,t.paid,t.due FROM transactions t WHERE t.company_id=? AND t.party_id=? AND t.deleted_at IS NULL AND DATE(t.txn_date) BETWEEN ? AND ? ORDER BY t.txn_date,t.id');$q->execute([$cid,$partyId,$from,$to]);return $q->fetchAll();})(),
         'stock' => (function()use($pdo,$cid){$q=$pdo->prepare('SELECT i.name item,i.code,i.item_type,COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.company_id=i.company_id AND sm.item_id=i.id
-                     AND (sm.transaction_id IS NULL OR EXISTS (
-                         SELECT 1 FROM transactions st
-                         WHERE st.id=sm.transaction_id
-                           AND st.company_id=sm.company_id
-                           
-                     ))),0) stock,i.purchase_price,ROUND(COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.company_id=i.company_id AND sm.item_id=i.id
-                     AND (sm.transaction_id IS NULL OR EXISTS (
-                         SELECT 1 FROM transactions st
-                         WHERE st.id=sm.transaction_id
-                           AND st.company_id=sm.company_id
-                           
-                     ))),0)*i.purchase_price,2) stock_value,i.low_stock_limit FROM items i WHERE i.company_id=? AND i.active=1 ORDER BY i.name');$q->execute([$cid]);return $q->fetchAll();})(),
+                     ),0) stock,i.purchase_price,ROUND(COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.company_id=i.company_id AND sm.item_id=i.id
+                     ),0)*i.purchase_price,2) stock_value,i.low_stock_limit FROM items i WHERE i.company_id=? AND i.active=1 ORDER BY i.name');$q->execute([$cid]);return $q->fetchAll();})(),
         'cash_book' => (function()use($pdo,$cid,$from,$to){$q=$pdo->prepare('SELECT entry_date date,account_name account,debit,credit,memo FROM ledger_entries WHERE company_id=? AND account_code IN("1000","1100") AND entry_date BETWEEN ? AND ? ORDER BY entry_date,id');$q->execute([$cid,$from,$to]);return $q->fetchAll();})(),
         'bank_book' => (function()use($pdo,$cid,$from,$to){$q=$pdo->prepare('SELECT entry_date date,account_name account,debit,credit,memo FROM ledger_entries WHERE company_id=? AND (account_code IN("1010","1110") OR account_name LIKE "Bank - %") AND entry_date BETWEEN ? AND ? ORDER BY entry_date,id');$q->execute([$cid,$from,$to]);return $q->fetchAll();})(),
         'cheque' => (function()use($pdo,$cid,$from,$to){$q=$pdo->prepare('SELECT t.txn_date date,t.document_no document,pl.reference_no cheque_no,pl.cheque_date,pl.amount,t.txn_type type,p.name party,pl.status FROM payment_lines pl JOIN transactions t ON t.id=pl.transaction_id LEFT JOIN parties p ON p.id=t.party_id WHERE t.company_id=? AND pl.method="cheque" AND t.deleted_at IS NULL AND DATE(t.txn_date) BETWEEN ? AND ? ORDER BY t.txn_date DESC,t.id DESC');$q->execute([$cid,$from,$to]);return $q->fetchAll();})(),
