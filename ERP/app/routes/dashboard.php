@@ -189,7 +189,7 @@ if($route==='dashboard'){
                    SELECT 1 FROM transactions st2
                    WHERE st2.id=sm2.transaction_id
                      AND st2.company_id=sm2.company_id
-                     AND st2.deleted_at IS NULL
+                     
                ))
              GROUP BY sm2.item_id) sm ON sm.item_id=i.id WHERE i.company_id=? AND i.item_type="product" AND i.active=1 HAVING stock<=i.low_stock_limit ORDER BY stock LIMIT 5');$st->execute([$cid,$cid]);$low=$st->fetchAll();
     $st=db()->prepare('SELECT COALESCE(SUM(COALESCE(sm.qty,0)*COALESCE(NULLIF(i.purchase_price,0),(SELECT ti.unit_price FROM transaction_items ti JOIN transactions pt ON pt.id=ti.transaction_id WHERE ti.item_id=i.id AND pt.company_id=i.company_id AND pt.txn_type="purchase" AND pt.deleted_at IS NULL ORDER BY pt.txn_date DESC,pt.id DESC,ti.id DESC LIMIT 1),0)),0) FROM items i LEFT JOIN (SELECT sm2.item_id,SUM(sm2.quantity) qty
@@ -199,7 +199,7 @@ if($route==='dashboard'){
                    SELECT 1 FROM transactions st2
                    WHERE st2.id=sm2.transaction_id
                      AND st2.company_id=sm2.company_id
-                     AND st2.deleted_at IS NULL
+                     
                ))
              GROUP BY sm2.item_id) sm ON sm.item_id=i.id WHERE i.company_id=? AND i.item_type="product" AND i.active=1');$st->execute([$cid,$cid]);$stockValue=(float)$st->fetchColumn();
     // Current Net Worth = Stock Value + Receivable + Cash & Bank - Payable.
