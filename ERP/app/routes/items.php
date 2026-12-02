@@ -648,8 +648,34 @@ page_start('Items');
         <?php if($selected):
           $txRows=[];
           try{
-            $tx=$pdo->prepare('(SELECT t.id source_transaction_id,NULL stock_movement_id,t.txn_date,t.txn_type,t.document_no,t.deleted_at,ti.qty,ti.unit_price,CASE WHEN t.deleted_at IS NULL THEN t.status ELSE "deleted" END status,p.name party_name FROM transaction_items ti JOIN transactions t ON t.id=ti.transaction_id LEFT JOIN parties p ON p.id=t.party_id WHERE ti.item_id=? AND t.company_id=?) UNION ALL (SELECT NULL source_transaction_id,sm.id stock_movement_id,sm.movement_date txn_date,sm.movement_type txn_type,CONCAT("STK-",sm.id) document_no,NULL deleted_at,sm.quantity qty,COALESCE(sm.unit_price,i.purchase_price) unit_price,"Final" status,COALESCE(NULLIF(sm.note,""),CASE sm.movement_type WHEN "manual_add" THEN "Stock Adjustment (Add)" WHEN "manual_reduce" THEN "Stock Adjustment (Reduce)" WHEN "opening_adjustment" THEN "Opening Stock Adjustment" ELSE REPLACE(sm.movement_type,"_"," ") END) party_name FROM stock_movements sm JOIN items i ON i.id=sm.item_id WHERE sm.item_id=? AND sm.company_id=? AND sm.movement_type NOT IN ("sale","purchase","sale_return","purchase_return")) ORDER BY txn_date DESC LIMIT 100');
-            $tx->execute([$selected['id'],$cid,$selected['id'],$cid]);$txRows=$tx->fetchAll();
+            $tx=$pdo->prepare('SELECT
+                CASE WHEN t.txn_type IN ("sale","purchase") THEN t.id ELSE NULL END source_transaction_id,
+                CASE WHEN sm.transaction_id IS NULL THEN sm.id ELSE NULL END stock_movement_id,
+                sm.transaction_id raw_transaction_id,
+                sm.movement_date txn_date,
+                COALESCE(t.txn_type,sm.movement_type) txn_type,
+                COALESCE(NULLIF(t.document_no,""),CONCAT("STK-",sm.id)) document_no,
+                t.deleted_at,
+                sm.quantity qty,
+                COALESCE(sm.unit_price,i.purchase_price) unit_price,
+                CASE
+                  WHEN t.id IS NULL AND sm.transaction_id IS NOT NULL THEN "unlinked"
+                  WHEN t.deleted_at IS NOT NULL THEN "deleted"
+                  ELSE COALESCE(t.status,"Final")
+                END status,
+                COALESCE(p.name,NULLIF(sm.note,""),CASE sm.movement_type
+                  WHEN "manual_add" THEN "Stock Adjustment (Add)"
+                  WHEN "manual_reduce" THEN "Stock Adjustment (Reduce)"
+                  WHEN "opening_adjustment" THEN "Opening Stock Adjustment"
+                  ELSE REPLACE(sm.movement_type,"_"," ")
+                END) party_name
+              FROM stock_movements sm
+              JOIN items i ON i.id=sm.item_id
+              LEFT JOIN transactions t ON t.id=sm.transaction_id AND t.company_id=sm.company_id
+              LEFT JOIN parties p ON p.id=t.party_id
+              WHERE sm.item_id=? AND sm.company_id=?
+              ORDER BY sm.movement_date DESC,sm.id DESC LIMIT 200');
+            $tx->execute([$selected['id'],$cid]);$txRows=$tx->fetchAll();
           }catch(Throwable $e){ error_log('Items transaction panel failed: '.$e->getMessage()); $txRows=[]; }
         ?><div class="item-detail-card panel">
             <div class="item-detail-top">
@@ -682,10 +708,12 @@ page_start('Items');
           <?php endif; ?>
           <div class="item-transactions panel">
             <div class="panel-head"><h2>TRANSACTIONS</h2><div class="tx-tools"><input class="input" id="itemTxSearch" placeholder="⌕ Search"><span class="export-icon">▣</span></div></div>
-            <div class="table-wrap"><table><thead><tr><th></th><th>TYPE</th><th>NO</th><th>NAME</th><th>DATE</th><th>QUANTITY</th><th>PRICE/UNIT</th><th>STATUS</th><th></th></tr></thead><tbody><?php foreach($txRows as $r): $tt=$r['txn_type']; $typeLabel=['sale'=>'Sale','purchase'=>'Purchase','payment_in'=>'Payment In','payment_out'=>'Payment Out','manual_add'=>'Stock Adjustment','manual_reduce'=>'Stock Adjustment','opening_adjustment'=>'Opening Stock Adjustment','opening_stock'=>'Opening Stock'][$tt]??ucwords(str_replace('_',' ',$tt)); $doc=(string)($r['document_no']??''); $docLink=''; if($tt==='sale' && !empty($r['source_transaction_id'])) $docLink=url('sales?view='.(int)$r['source_transaction_id']); elseif($tt==='purchase' && !empty($r['source_transaction_id'])) $docLink=url('purchase?view='.(int)$r['source_transaction_id']); $displayNo=$doc!==''?$doc:'—'; $displayName=(string)($r['party_name']??''); if($displayName==='') $displayName=$typeLabel; ?><tr><td><span class="tx-dot"></span></td><td><?=e($typeLabel)?></td><td><?php if($docLink):?><a class="tx-doc-link" href="<?=e($docLink)?>"><?=e($displayNo)?></a><?php else:?><?=e($displayNo)?><?php endif;?></td><td><?=e($displayName)?></td><td><?=e(!empty($r['txn_date'])?date('d/m/Y',strtotime($r['txn_date'])):'—')?></td><td><?=qty((float)$r['qty'])?> <?=e($selected['unit_symbol']??'')?></td><td><?=money((float)$r['unit_price'])?></td><td><span class="tx-status"><?=e(ucfirst($r['status']))?></span></td><td class="tx-more" style="width:52px;min-width:52px;text-align:center;position:relative;overflow:visible!important;">
-<?php $isDocTx=in_array($tt,['sale','purchase'],true)&&!empty($r['source_transaction_id']); $isDeletedDocTx=$isDocTx&&!empty($r['deleted_at']); $sourceRoute=$tt==='sale'?'sales':'purchase'; ?>
+            <div class="table-wrap"><table><thead><tr><th></th><th>TYPE</th><th>NO</th><th>NAME</th><th>DATE</th><th>QUANTITY</th><th>PRICE/UNIT</th><th>STATUS</th><th></th></tr></thead><tbody><?php foreach($txRows as $r): $tt=$r['txn_type']; $typeLabel=['sale'=>'Sale','purchase'=>'Purchase','sale_return'=>'Sale Return','purchase_return'=>'Purchase Return','reversal'=>'Stock Reversal','manual_add'=>'Stock Adjustment','manual_reduce'=>'Stock Adjustment','opening_adjustment'=>'Opening Stock Adjustment','opening_stock'=>'Opening Stock'][$tt]??ucwords(str_replace('_',' ',$tt)); $doc=(string)($r['document_no']??''); $docLink=''; if($tt==='sale' && !empty($r['source_transaction_id'])) $docLink=url('sales?view='.(int)$r['source_transaction_id']); elseif($tt==='purchase' && !empty($r['source_transaction_id'])) $docLink=url('purchase?view='.(int)$r['source_transaction_id']); $displayNo=$doc!==''?$doc:'—'; $displayName=(string)($r['party_name']??''); if($displayName==='') $displayName=$typeLabel; ?><tr><td><span class="tx-dot"></span></td><td><?=e($typeLabel)?></td><td><?php if($docLink):?><a class="tx-doc-link" href="<?=e($docLink)?>"><?=e($displayNo)?></a><?php else:?><?=e($displayNo)?><?php endif;?></td><td><?=e($displayName)?></td><td><?=e(!empty($r['txn_date'])?date('d/m/Y',strtotime($r['txn_date'])):'—')?></td><td><?=qty((float)$r['qty'])?> <?=e($selected['unit_symbol']??'')?></td><td><?=money((float)$r['unit_price'])?></td><td><span class="tx-status"><?=e(ucfirst($r['status']))?></span></td><td class="tx-more" style="width:52px;min-width:52px;text-align:center;position:relative;overflow:visible!important;">
+<?php $isDocTx=in_array($tt,['sale','purchase'],true)&&!empty($r['source_transaction_id']); $isDeletedDocTx=$isDocTx&&!empty($r['deleted_at']); $isLinkedOtherDoc=!empty($r['raw_transaction_id'])&&!$isDocTx; $sourceRoute=$tt==='sale'?'sales':'purchase'; ?>
 <?php if($isDeletedDocTx): ?>
 <span class="subtle" title="This document is in Recycle Bin">Deleted</span>
+<?php elseif($isLinkedOtherDoc): ?>
+<span class="subtle" title="Linked to a transaction">Linked</span>
 <?php else: ?>
 <button type="button" aria-label="Transaction actions" aria-expanded="false" onclick="return SutoTxV72.toggle(this,event)"
 style="width:32px;height:32px;padding:0;border:1px solid #cfd8e3;background:#fff!important;color:#334155;border-radius:7px;cursor:pointer;font-size:18px;line-height:30px;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.08);">⋮</button>
