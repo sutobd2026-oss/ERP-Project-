@@ -62,6 +62,8 @@ if($route==='items'){
                 $pdo->prepare('DELETE FROM stock_movements WHERE id=? AND item_id=? AND company_id=?')->execute([$stockId,$itemId,$cid]);
                 $pdo->commit(); audit('delete','stock_movement',$stockId,['item_id'=>$itemId,'movement_type'=>$sm['movement_type'],'quantity'=>$sm['quantity']]); flash('success','Stock transaction deleted.');
             }else{
+                if((string)$sm['movement_type']==='reversal') throw new RuntimeException('System-generated Stock Reversal cannot be duplicated manually.');
+                if($sm['transaction_id']!==null) throw new RuntimeException('This stock movement belongs to a transaction. Duplicate it from the source document instead.');
                 $qty=(float)$sm['quantity'];
                 $pdo->beginTransaction();
                 $copyQty=$qty;
