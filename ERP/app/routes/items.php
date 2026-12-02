@@ -79,12 +79,7 @@ page_start('Items');
         $vid=(int)$_GET['view'];
         try{
             $st=$pdo->prepare('SELECT i.*,c.name category_name,u.name unit_name,u.symbol unit_symbol,COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.company_id=i.company_id AND sm.item_id=i.id
-                         AND (sm.transaction_id IS NULL OR EXISTS (
-                             SELECT 1 FROM transactions st
-                             WHERE st.id=sm.transaction_id
-                               AND st.company_id=sm.company_id
-                               
-                         ))),0) current_stock FROM items i LEFT JOIN categories c ON c.id=i.category_id LEFT JOIN units u ON u.id=i.unit_id WHERE i.id=? AND i.company_id=? LIMIT 1');
+                         ),0) current_stock FROM items i LEFT JOIN categories c ON c.id=i.category_id LEFT JOIN units u ON u.id=i.unit_id WHERE i.id=? AND i.company_id=? LIMIT 1');
             $st->execute([$vid,$cid]);$selected=$st->fetch()?:null;
             if($selected && $selected['item_type']==='product') $selected['bundle_components']=bundle_components_for_parent($pdo,$cid,(int)$selected['id']);
         }catch(Throwable $e){ error_log('Items selected view failed: '.$e->getMessage()); $selected=null; }
@@ -432,10 +427,7 @@ page_start('Items');
                         $isql='SELECT i.id,i.name,i.code,i.item_type,i.sale_price,i.purchase_price,u.symbol unit_symbol,
                                COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm
                                          WHERE sm.company_id=i.company_id AND sm.item_id=i.id
-                                           AND (sm.transaction_id IS NULL OR EXISTS(
-                                               SELECT 1 FROM transactions st
-                                               WHERE st.id=sm.transaction_id AND st.company_id=sm.company_id 
-                                           ))),0) current_stock
+                                           ),0) current_stock
                                FROM item_categories ic
                                JOIN items i ON i.id=ic.item_id AND i.company_id=? AND i.active=1
                                LEFT JOIN units u ON u.id=i.unit_id
