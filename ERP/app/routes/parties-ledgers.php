@@ -664,7 +664,7 @@ if($route==='item-ledger'){
                   SELECT 1 FROM transactions st
                   WHERE st.id=sm.transaction_id
                     AND st.company_id=sm.company_id
-                    AND st.deleted_at IS NULL
+                    
               ))
             ORDER BY sm.movement_date,sm.id');
     $st->execute([$cid,$itemId]); $moves=$st->fetchAll();
