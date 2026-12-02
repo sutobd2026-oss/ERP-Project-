@@ -999,6 +999,7 @@ if($route==='transaction-save'&&$_SERVER['REQUEST_METHOD']==='POST'){
             }
             $sub+=$lineGross;$itemDisc+=$d;
             if((int)($it['serial_tracked']??0)===1&&$type==='purchase'){if(abs($q-round($q))>0.000001)throw new RuntimeException('Serial-tracked purchase quantity must be a whole number.');if(count($serials)!==(int)round($q))throw new RuntimeException('Serial numbers must match the purchase quantity for '.$it['name'].'.');}
+            if((int)($it['serial_tracked']??0)===1&&$type==='sale'&&abs($q-round($q))>0.000001)throw new RuntimeException('Serial-tracked sale quantity must be a whole number for '.$it['name'].'.');
             if((int)($it['serial_tracked']??0)===1&&$type==='sale'&&$serials&&count($serials)!==(int)round($q))throw new RuntimeException('Selected serial numbers must match the sale quantity for '.$it['name'].'.');
             $lineDescription=trim((string)($itemDescriptions[$rr['index']]??''));if($lineDescription==='')$lineDescription=trim((string)($it['description']??''));
             $lineWarranty=trim((string)($itemWarranties[$rr['index']]??''));if($lineWarranty==='')$lineWarranty=trim((string)($it['warranty']??''));
@@ -1046,10 +1047,12 @@ if($route==='transaction-save'&&$_SERVER['REQUEST_METHOD']==='POST'){
                         $availableStock-=(float)$oldSaleMovementSt->fetchColumn();
                     }
                     if($requiredQty>$availableStock+0.000001){
-                        $nameSt=$pdo->prepare('SELECT name FROM items WHERE id=? AND company_id=? LIMIT 1');
+                        $nameSt=$pdo->prepare('SELECT i.name,COALESCE(u.symbol,"PCS") unit_symbol FROM items i LEFT JOIN units u ON u.id=i.unit_id WHERE i.id=? AND i.company_id=? LIMIT 1');
                         $nameSt->execute([$stockItemId,$cid]);
-                        $stockItemName=(string)($nameSt->fetchColumn()?:'Selected item');
-                        throw new RuntimeException($stockItemName.' has only '.qty(max(0,$availableStock)).' PCS in stock. Sale quantity cannot exceed available stock for serial-tracked products.');
+                        $stockItem=$nameSt->fetch(PDO::FETCH_ASSOC)?:[];
+                        $stockItemName=(string)($stockItem['name']??'Selected item');
+                        $stockUnit=(string)($stockItem['unit_symbol']??'PCS');
+                        throw new RuntimeException($stockItemName.' has only '.qty(max(0,$availableStock)).' '.$stockUnit.' in stock. Sale quantity cannot exceed available stock for serial-tracked products.');
                     }
                 }
             }
