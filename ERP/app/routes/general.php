@@ -20,10 +20,7 @@ if($route==='serial-search-api'){
     $stockSt=db()->prepare('SELECT COALESCE(SUM(sm.quantity),0)
         FROM stock_movements sm
         WHERE sm.company_id=? AND sm.item_id=?
-          AND (sm.transaction_id IS NULL OR EXISTS(
-              SELECT 1 FROM transactions st
-              WHERE st.id=sm.transaction_id AND st.company_id=sm.company_id
-          ))');
+          ');
     $stockSt->execute([$cid,$itemId]);
     $stockQty=max(0,(int)floor((float)$stockSt->fetchColumn()+0.000001));
     if($stockQty<=0){echo json_encode(['ok'=>true,'items'=>[],'stock_quantity'=>0],JSON_UNESCAPED_UNICODE);exit;}
