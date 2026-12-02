@@ -684,8 +684,7 @@ page_start('Items');
                 LEFT JOIN parties p ON p.id=t.party_id
                 WHERE sm.item_id=? AND sm.company_id=?
                 ORDER BY sm.movement_date DESC,sm.id DESC LIMIT 200');
-              $tx->execute([$selected['id'],$cid]);$txRows=$tx->fetchAll();
-  
+              $tx->execute([$selected['id'],$cid]);
             }
             $txRows=$tx->fetchAll();
           }catch(Throwable $e){ error_log('Items transaction panel failed: '.$e->getMessage()); $txRows=[]; }
