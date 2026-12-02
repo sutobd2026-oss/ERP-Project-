@@ -1015,6 +1015,46 @@ if($route==='transaction-save'&&$_SERVER['REQUEST_METHOD']==='POST'){
             $validItems[]=[$iid,$q,$p,$d,$it,$serials,$lineDescription,$lineWarranty,$rr['rowKey'],$rr['parentKey'],$isBundleChild,$parentItemId,$requestedAmount,$unitWeightGrams];
         }
         if(!$validItems)throw new RuntimeException('Add at least one item.');
+
+        // Serial-tracked products cannot be sold beyond physical stock even when
+        // the company allows negative stock for ordinary products.
+        if($type==='sale'){
+            $serialStockNeed=[];
+            foreach($validItems as $line){
+                $lineItem=$line[4];
+                if($lineItem['item_type']==='product' && (int)($lineItem['serial_tracked']??0)===1){
+                    $serialStockNeed[(int)$line[0]]=($serialStockNeed[(int)$line[0]]??0)+(float)$line[1];
+                }
+            }
+            if($serialStockNeed){
+                $stockBalanceSt=$pdo->prepare('SELECT COALESCE(SUM(sm.quantity),0)
+                    FROM stock_movements sm
+                    WHERE sm.company_id=? AND sm.item_id=?
+                      AND (sm.transaction_id IS NULL OR EXISTS(
+                          SELECT 1 FROM transactions st
+                          WHERE st.id=sm.transaction_id AND st.company_id=sm.company_id
+                      ))');
+                $oldSaleMovementSt=$pdo->prepare('SELECT COALESCE(SUM(quantity),0)
+                    FROM stock_movements WHERE company_id=? AND item_id=? AND transaction_id=?');
+                foreach($serialStockNeed as $stockItemId=>$requiredQty){
+                    $stockBalanceSt->execute([$cid,$stockItemId]);
+                    $availableStock=(float)$stockBalanceSt->fetchColumn();
+                    // When editing a Sale, add back its old negative movements
+                    // before validating the replacement quantities.
+                    if($txId>0){
+                        $oldSaleMovementSt->execute([$cid,$stockItemId,$txId]);
+                        $availableStock-=(float)$oldSaleMovementSt->fetchColumn();
+                    }
+                    if($requiredQty>$availableStock+0.000001){
+                        $nameSt=$pdo->prepare('SELECT name FROM items WHERE id=? AND company_id=? LIMIT 1');
+                        $nameSt->execute([$stockItemId,$cid]);
+                        $stockItemName=(string)($nameSt->fetchColumn()?:'Selected item');
+                        throw new RuntimeException($stockItemName.' has only '.qty(max(0,$availableStock)).' PCS in stock. Sale quantity cannot exceed available stock for serial-tracked products.');
+                    }
+                }
+            }
+        }
+
         $invDisc=max(0,(float)($_POST['invoice_discount']??0));$tax=max(0,(float)($_POST['tax']??0));$direct=max(0,(float)($_POST['direct_expense']??0));
         $afterItem=max(0,$sub-$itemDisc);if($invDisc>$afterItem)$invDisc=$afterItem;$total=round(max(0,$afterItem-$invDisc+$tax+$direct),2);
         $paid=0;$paymentRows=[];$methods=$_POST['pay_method']??[];$amounts=$_POST['pay_amount']??[];$accounts=$_POST['pay_account']??[];$refs=$_POST['pay_ref']??($_POST['pay_reference']??[]);$cheqDates=$_POST['pay_cheque_date']??[];
