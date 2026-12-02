@@ -60,7 +60,72 @@ if($route==='recycle-bin'){
     if($_SERVER['REQUEST_METHOD']==='POST'){check_csrf();$action=$_POST['recycle_action']??'';$type=$_POST['entity_type']??'';$id=(int)($_POST['id']??0);
         try{
             if($action==='restore'){
-                if($type==='transaction'){$pdo->prepare('UPDATE transactions SET deleted_at=NULL WHERE id=? AND company_id=?')->execute([$id,$cid]);}
+                if($type==='transaction'){
+                    $pdo->beginTransaction();
+                    try{
+                        $txCheck=$pdo->prepare('SELECT * FROM transactions WHERE id=? AND company_id=? AND deleted_at IS NOT NULL LIMIT 1 FOR UPDATE');
+                        $txCheck->execute([$id,$cid]);
+                        $restoreTx=$txCheck->fetch();
+                        if(!$restoreTx) throw new RuntimeException('Deleted transaction not found.');
+
+                        $restoreType=(string)$restoreTx['txn_type'];
+                        if($restoreType==='sale'){
+                            // A deleted Sale may have had its serials sold again.
+                            // Restore only when every linked serial is still available
+                            // (or is already assigned to this same Sale).
+                            $serialCheck=$pdo->prepare('SELECT isx.id,isx.serial_number,isx.status,isx.sale_transaction_id
+                                FROM transaction_item_serials tis
+                                JOIN item_serials isx ON isx.id=tis.serial_id AND isx.company_id=tis.company_id
+                                WHERE tis.company_id=? AND tis.transaction_id=? AND tis.movement_type="sale"
+                                FOR UPDATE');
+                            $serialCheck->execute([$cid,$id]);
+                            $saleSerials=$serialCheck->fetchAll(PDO::FETCH_ASSOC);
+                            foreach($saleSerials as $serialRow){
+                                $owner=(int)($serialRow['sale_transaction_id']??0);
+                                if($serialRow['status']==='sold' && $owner===$id) continue;
+                                if($serialRow['status']!=='available' || $owner>0){
+                                    throw new RuntimeException('Cannot restore this Sale because serial '.$serialRow['serial_number'].' is no longer available.');
+                                }
+                            }
+                            // Remove the stock reversal created when this Sale was deleted.
+                            $pdo->prepare('DELETE FROM stock_movements WHERE company_id=? AND transaction_id IS NULL AND movement_type="reversal" AND note=?')
+                                ->execute([$cid,'Reversal of deleted sale SI#'.$id]);
+                            foreach($saleSerials as $serialRow){
+                                $pdo->prepare('UPDATE item_serials SET status="sold",sale_transaction_id=? WHERE id=? AND company_id=?')
+                                    ->execute([$id,(int)$serialRow['id'],$cid]);
+                            }
+                        }elseif($restoreType==='purchase'){
+                            // Purchase deletion voids its serials; verify that none has
+                            // since been assigned to a different purchase or sold.
+                            $serialCheck=$pdo->prepare('SELECT isx.id,isx.serial_number,isx.status,isx.purchase_transaction_id,isx.sale_transaction_id
+                                FROM transaction_item_serials tis
+                                JOIN item_serials isx ON isx.id=tis.serial_id AND isx.company_id=tis.company_id
+                                WHERE tis.company_id=? AND tis.transaction_id=? AND tis.movement_type="purchase"
+                                FOR UPDATE');
+                            $serialCheck->execute([$cid,$id]);
+                            $purchaseSerials=$serialCheck->fetchAll(PDO::FETCH_ASSOC);
+                            foreach($purchaseSerials as $serialRow){
+                                if((int)$serialRow['purchase_transaction_id']!==$id || !in_array($serialRow['status'],['void','available'],true) || !empty($serialRow['sale_transaction_id'])){
+                                    throw new RuntimeException('Cannot restore this Purchase because serial '.$serialRow['serial_number'].' has been used by another transaction.');
+                                }
+                            }
+                            $pdo->prepare('UPDATE item_serials SET status="available" WHERE company_id=? AND purchase_transaction_id=? AND status="void" AND sale_transaction_id IS NULL')
+                                ->execute([$cid,$id]);
+                            // Remove the stock reversal created when this Purchase was deleted.
+                            $pdo->prepare('DELETE FROM stock_movements WHERE company_id=? AND transaction_id IS NULL AND movement_type="reversal" AND note=?')
+                                ->execute([$cid,'Reversal of deleted purchase '.$restoreTx['document_no']]);
+                        }
+
+                        $pdo->prepare('UPDATE transactions SET deleted_at=NULL WHERE id=? AND company_id=?')->execute([$id,$cid]);
+                        // Transaction lines are soft-deleted together with the parent.
+                        // Older schemas may not have transaction_items.deleted_at.
+                        try{$pdo->prepare('UPDATE transaction_items SET deleted_at=NULL WHERE transaction_id=?')->execute([$id]);}catch(Throwable $ignored){}
+                        $pdo->commit();
+                    }catch(Throwable $restoreError){
+                        if($pdo->inTransaction())$pdo->rollBack();
+                        throw $restoreError;
+                    }
+                }
                 elseif($type==='item'){$pdo->prepare('UPDATE items SET active=1 WHERE id=? AND company_id=?')->execute([$id,$cid]);}
                 elseif($type==='party'){$pdo->prepare('UPDATE parties SET deleted_at=NULL WHERE id=? AND company_id=?')->execute([$id,$cid]);}
                 audit('restore',$type,$id); flash('success','Restored successfully.');
