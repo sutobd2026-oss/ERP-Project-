@@ -139,7 +139,7 @@ if($route==='item-detail-api'){
         if($itemId<=0) throw new RuntimeException('Invalid item.');
         $st=db()->prepare('SELECT i.*,c.name category_name,u.name unit_name,u.symbol unit_symbol,
           COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.company_id=i.company_id AND sm.item_id=i.id
-            AND (sm.transaction_id IS NULL OR EXISTS(SELECT 1 FROM transactions st WHERE st.id=sm.transaction_id AND st.company_id=sm.company_id AND st.deleted_at IS NULL))),0) current_stock
+            AND (sm.transaction_id IS NULL OR EXISTS(SELECT 1 FROM transactions st WHERE st.id=sm.transaction_id AND st.company_id=sm.company_id ))),0) current_stock
           FROM items i LEFT JOIN categories c ON c.id=i.category_id LEFT JOIN units u ON u.id=i.unit_id
           WHERE i.id=? AND i.company_id=? AND i.active=1 LIMIT 1');
         $st->execute([$itemId,$cid]); $item=$st->fetch(PDO::FETCH_ASSOC);
@@ -201,7 +201,7 @@ if($route==='item-search-api'){
                          SELECT 1 FROM transactions st
                          WHERE st.id=sm.transaction_id
                            AND st.company_id=sm.company_id
-                           AND st.deleted_at IS NULL
+                           
                      ))),0) current_stock,
       COALESCE(u.symbol,"") unit_symbol
       FROM items i LEFT JOIN units u ON u.id=i.unit_id
