@@ -307,9 +307,9 @@ if($route==='cash'){
     /* v151: Deposit/Withdraw popup redesign — scoped to the Cash page. */
     .cash-head-actions-v150{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .cash-move-btn-v150{
-      min-width:88px;min-height:38px;padding:9px 15px!important;
-      border:1px solid transparent!important;border-radius:8px!important;
-      font-size:13px!important;font-weight:700!important;line-height:1!important;
+      min-width:88px;min-height:32px;padding:9px 15px!important;
+      border:1px solid transparent!important;border-radius:5px!important;
+      font-size:14px!important;line-height:1!important;
       box-shadow:0 2px 6px rgba(15,23,42,.08);cursor:pointer;
     }
     .cash-deposit-v150{background:#10b981!important;color:#fff!important;border-color:#10b981!important}
