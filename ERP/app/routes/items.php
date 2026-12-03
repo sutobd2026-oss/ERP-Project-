@@ -409,12 +409,12 @@ page_start('Items');
           <div class="items-workspace">
             <aside class="item-master panel">
               <div class="item-master-toolbar">
-                <button type="button" class="icon-circle" aria-label="Search category">⌕</button>
+                <div class="item-search-wrap"><input id="categorySearchV233" class="master-search-v233" placeholder="Search categories" oninput="filterMasterV233('categorySearchV233','categoryListV233')"></div>
                 <button type="button" class="btn item-add-btn" onclick="openModal('categoryModal')">＋ Add Category</button>
-                <button type="button" class="icon-more" aria-label="More">⋮</button>
+               
               </div>
               <div class="category-list-head-v233"><span>CATEGORY</span><span>TYPE</span></div>
-              <div class="item-search-wrap"><input id="categorySearchV233" class="master-search-v233" placeholder="Search categories" oninput="filterMasterV233('categorySearchV233','categoryListV233')"></div>
+              
               <div id="categoryListV233" class="master-list-v233">
                 <?php if($catRows): foreach($catRows as $c): ?>
                   <a class="master-row-v233 <?=($selectedCatId===(int)$c['id'])?'selected':''?>" data-master-search="<?=e(strtolower($c['name'].' '.$c['type']))?>" href="<?=e(url('items?tab=categories&cat_view='.(int)$c['id']))?>">
