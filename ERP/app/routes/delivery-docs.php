@@ -192,7 +192,7 @@ function delivery_challans_list(): void {
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();flash('error',$e->getMessage());redirect('delivery-challans');}
     }
     $q=trim($_GET['q']??'');
-    $sql='SELECT t.*,p.name party_name,(SELECT tl.to_transaction_id FROM transaction_links tl WHERE tl.company_id=t.company_id AND tl.from_transaction_id=t.id AND tl.relation_type="challan_to_sale" LIMIT 1) sale_id FROM transactions t LEFT JOIN parties p ON p.id=t.party_id WHERE t.company_id=? AND t.txn_type="delivery_challan" AND t.deleted_at IS NULL';
+    $sql='SELECT t.*,p.name party_name,cs.name seller_name,(SELECT tl.to_transaction_id FROM transaction_links tl WHERE tl.company_id=t.company_id AND tl.from_transaction_id=t.id AND tl.relation_type="challan_to_sale" LIMIT 1) sale_id FROM transactions t LEFT JOIN parties p ON p.id=t.party_id LEFT JOIN company_sellers cs ON cs.id=t.seller_id AND cs.company_id=t.company_id WHERE t.company_id=? AND t.txn_type="delivery_challan" AND t.deleted_at IS NULL';
     $params=[$cid];
     if($q!==''){ $sql.=' AND (t.document_no LIKE ? OR p.name LIKE ? OR p.phone LIKE ?)'; $like='%'.$q.'%'; $params[]=$like;$params[]=$like;$params[]=$like; }
     $sql.=' ORDER BY t.txn_date DESC,t.id DESC'; $st=$pdo->prepare($sql);$st->execute($params);$rows=$st->fetchAll();
@@ -200,15 +200,25 @@ function delivery_challans_list(): void {
     ?>
     <div class="panel">
       <div class="panel-head"><h2>TRANSACTIONS</h2><form method="get" class="delivery-list-search"><input class="input" name="q" value="<?=e($q)?>" placeholder="⌕ Search by challan, party, phone"><button class="btn" type="submit">Search</button><a class="btn primary delivery-add-challan-btn" href="<?=e(url('delivery-challan-new'))?>">⊕ Add Challan</a></form></div>
-      <div class="table-wrap"><table><thead><tr><th>DATE</th><th>PARTY</th><th>CHALLAN NO.</th><th>DUE DATE</th><th>TOTAL AMOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="delivery-challan-list-table"><thead><tr><th>DATE</th><th>PARTY</th><th>CHALLAN</th><th>TOTAL AMOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
       <?php foreach($rows as $r): $converted=!empty($r['sale_id']) || strtolower((string)($r['status']??''))==='converted'; $cancelled=strtolower((string)($r['status']??''))==='cancelled'; ?>
       <tr>
-        <td><?=e(!empty($r['txn_date'])?date('d/m/Y',strtotime($r['txn_date'])):'—')?></td>
+        <td class="delivery-challan-date-cell">
+          <?php if(!empty($r['txn_date'])): $dcTimestamp=strtotime((string)$r['txn_date']); ?>
+            <span class="delivery-challan-time"><?=e(date('h:i A',$dcTimestamp))?></span>
+            <span class="delivery-challan-date"><?=e(date('d/m/Y',$dcTimestamp))?></span>
+          <?php else: ?>—<?php endif; ?>
+        </td>
         <td><?=e($r['party_name']??'')?></td>
-        <td><?=e($r['document_no'])?></td>
-        <td><?=e($r['due_date']?date('d/m/Y',strtotime($r['due_date'])):'—')?></td>
+        <td class="delivery-challan-number-cell">
+          <strong><?=e($r['document_no'])?></strong>
+          <small>COD: <?=e(money((float)($r['due']??0)))?></small>
+        </td>
         <td><?=money((float)$r['total'])?></td>
-        <td><span class="status <?=$converted?'paid':($cancelled?'delivery-challan-status-cancelled':'open')?>"><?=e($converted?'Converted':($cancelled?'Cancelled':ucfirst((string)$r['status'])))?></span></td>
+        <td class="delivery-challan-status-cell">
+          <span class="status <?=$converted?'paid':($cancelled?'delivery-challan-status-cancelled':'open')?>"><?=e($converted?'Converted':($cancelled?'Cancelled':ucfirst((string)$r['status'])))?></span>
+          <small><?=trim((string)($r['seller_name']??''))!==''?'Seller: '.e((string)$r['seller_name']):'Seller: —'?></small>
+        </td>
         <td class="action"><div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">
           <?php if(!$converted && !$cancelled):?><a class="btn small-btn" href="<?=e(url('delivery-challans?convert='.(int)$r['id']))?>" onclick="return confirm('Convert this Delivery Challan to Sale?')">CONVERT TO SALE</a><?php elseif(!empty($r['sale_id'])):?><a class="btn small-btn" href="<?=e(url('sales?view='.(int)$r['sale_id']))?>">VIEW SALE</a><?php endif; ?>
           <a class="btn small-btn" href="<?=e(url($cancelled?'delivery-challan-new?dc_print_view='.(int)$r['id']:'delivery-challan-new?edit='.(int)$r['id']))?>"><?=$cancelled?'View':'View/Edit'?></a>
@@ -224,13 +234,26 @@ function delivery_challans_list(): void {
           </div>
         </div></td>
       </tr>
-      <?php endforeach; if(!$rows):?><tr><td colspan="7" class="subtle">No Delivery Challans found.</td></tr><?php endif; ?></tbody></table></div>
+      <?php endforeach; if(!$rows):?><tr><td colspan="6" class="subtle">No Delivery Challans found.</td></tr><?php endif; ?></tbody></table></div>
     </div>
     <style>
 .delivery-list-search{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}
 .delivery-list-search .input{min-width:0}
 .delivery-add-challan-btn{white-space:nowrap}
-@media(max-width:700px){.delivery-list-search{flex-wrap:wrap}.delivery-list-search .input{flex:1 1 100%}}
+.delivery-challan-list-table .delivery-challan-date-cell,
+.delivery-challan-list-table .delivery-challan-number-cell,
+.delivery-challan-list-table .delivery-challan-status-cell{vertical-align:middle}
+.delivery-challan-date-cell .delivery-challan-time,
+.delivery-challan-date-cell .delivery-challan-date,
+.delivery-challan-number-cell small,
+.delivery-challan-status-cell small{display:block}
+.delivery-challan-date-cell .delivery-challan-time{font-size:12px;font-weight:600;color:#334155;line-height:1.35;white-space:nowrap}
+.delivery-challan-date-cell .delivery-challan-date{font-size:12px;color:#64748b;line-height:1.35;white-space:nowrap;margin-top:2px}
+.delivery-challan-number-cell strong{display:block;font-size:13px;font-weight:600;color:#253247;white-space:nowrap}
+.delivery-challan-number-cell small{font-size:11px;color:#64748b;margin-top:4px;white-space:nowrap}
+.delivery-challan-status-cell .status{display:inline-flex}
+.delivery-challan-status-cell small{font-size:11px;color:#64748b;margin-top:5px;white-space:nowrap}
+@media(max-width:700px){.delivery-list-search{flex-wrap:wrap}.delivery-list-search .input{flex:1 1 100%}.delivery-challan-list-table{min-width:760px}}
 .action{position:relative}.delivery-challan-status-cancelled{background:#fee2e2;color:#b91c1c;border:1px solid #fecaca}.row-menu{position:absolute;right:0;top:38px;display:none;background:#fff;border:1px solid #d8dee8;box-shadow:0 8px 20px rgba(0,0,0,.12);z-index:20;min-width:150px}.row-menu.show{display:block}.row-menu a{display:block;padding:9px 12px;white-space:nowrap}.row-menu a:hover{background:#f3f6fa}.row-menu form{margin:0}.row-menu form button{display:block;width:100%;border:0;background:#fff;text-align:left;padding:9px 12px;font:inherit;color:#dc2626;cursor:pointer}.row-menu form button:hover{background:#fef2f2}</style>
     <?php page_end();exit;
 }
