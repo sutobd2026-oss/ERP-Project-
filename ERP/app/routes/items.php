@@ -564,7 +564,7 @@ page_start('Items');
           <?php else: ?>
           <div class="item-master-toolbar">
             <button type="button" class="icon-circle" aria-label="Search">⌕</button>
-            <div class="add-item-split"><button type="button" class="btn item-add-btn" onclick="openModal('itemModal')">＋ Add Service</button><button type="button" class="btn item-add-caret" onclick="openModal('itemModal')">⌄</button></div>
+            <div class="add-item-split"><button type="button" class="btn item-add-btn" onclick="openModal('itemModal')">＋ Add Service</button></div>
           </div>
           <?php endif; ?>
           <div class="item-master-head"><span>ITEM</span><span>QUANTITY</span></div>
