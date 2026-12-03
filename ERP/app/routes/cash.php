@@ -196,8 +196,7 @@ if($route==='cash'){
       border-bottom:0;
     }
     .cash-page-head h1{
-      margin:0 0 5px;font-size:24px;line-height:1.15;letter-spacing:.2px;
-      font-weight:700;color:#1e3950;
+      margin:0 0 5px;font-size:20px;
     }
     .cash-current{
       font-size:18px;font-weight:700;color:#09b978;
