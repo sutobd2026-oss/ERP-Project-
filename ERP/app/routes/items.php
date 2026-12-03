@@ -569,7 +569,7 @@ page_start('Items');
           <?php endif; ?>
           <div class="item-master-head"><span>ITEM</span><span>QUANTITY</span></div>
           <?php if($tab!=='products'): ?>
-          <div class="item-search-wrap"><input id="itemSearch" placeholder="Search items" autocomplete="off" oninput="senseItemsLiveSearch(this)" onkeydown="if(event.key==='Enter')event.preventDefault()"></div>
+        
           <?php endif; ?>
           <script>
           function senseCaptureItemTemplates(){
