@@ -516,12 +516,12 @@ page_start('Items');
           <div class="items-workspace">
             <aside class="item-master panel">
               <div class="item-master-toolbar">
-                <button type="button" class="icon-circle" aria-label="Search unit">⌕</button>
+                <div class="item-search-wrap"><input id="unitSearchV233" class="master-search-v233" placeholder="Search units" oninput="filterMasterV233('unitSearchV233','unitListV233')"></div>
                 <button type="button" class="btn item-add-btn" onclick="openModal('unitModal')">＋ Add Unit</button>
-                <button type="button" class="icon-more" aria-label="More">⋮</button>
+                
               </div>
               <div class="unit-list-head-v233"><span>UNIT</span><span>SYMBOL</span></div>
-              <div class="item-search-wrap"><input id="unitSearchV233" class="master-search-v233" placeholder="Search units" oninput="filterMasterV233('unitSearchV233','unitListV233')"></div>
+              
               <div id="unitListV233" class="master-list-v233">
                 <?php if($unitRows): foreach($unitRows as $x): ?>
                   <a class="master-row-v233 <?=($selectedUnitId===(int)$x['id'])?'selected':''?>" data-master-search="<?=e(strtolower($x['name'].' '.($x['symbol']??'')))?>" href="<?=e(url('items?tab=units&unit_view='.(int)$x['id']))?>">
