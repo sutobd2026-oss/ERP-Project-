@@ -558,8 +558,8 @@ page_start('Items');
         <aside class="item-master panel">
           <?php if($tab==='products'): ?>
           <div class="item-master-toolbar item-products-toolbar">
-            <button type="button" class="btn item-add-btn" onclick="openModal('itemModal')">＋ Add Item</button>
-            <div class="item-search-wrap"><input id="itemSearch" type="search" placeholder="Search items" autocomplete="off" oninput="senseItemsLiveSearch(this)" onkeydown="if(event.key==='Enter')event.preventDefault()" aria-label="Search products"></div>
+            
+            <div class="item-search-wrap"><input id="itemSearch" type="search" placeholder="Search items" autocomplete="off" oninput="senseItemsLiveSearch(this)" onkeydown="if(event.key==='Enter')event.preventDefault()" aria-label="Search products"></div><button type="button" class="btn item-add-btn" onclick="openModal('itemModal')">＋ Add Item</button>
           </div>
           <?php else: ?>
           <div class="item-master-toolbar">
