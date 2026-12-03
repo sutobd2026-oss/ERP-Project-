@@ -192,7 +192,7 @@ function delivery_challans_list(): void {
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();flash('error',$e->getMessage());redirect('delivery-challans');}
     }
     $q=trim($_GET['q']??'');
-    $sql='SELECT t.*,p.name party_name,cs.name seller_name,(SELECT tl.to_transaction_id FROM transaction_links tl WHERE tl.company_id=t.company_id AND tl.from_transaction_id=t.id AND tl.relation_type="challan_to_sale" LIMIT 1) sale_id FROM transactions t LEFT JOIN parties p ON p.id=t.party_id LEFT JOIN company_sellers cs ON cs.id=t.seller_id AND cs.company_id=t.company_id WHERE t.company_id=? AND t.txn_type="delivery_challan" AND t.deleted_at IS NULL';
+    $sql='SELECT t.*,p.name party_name,p.phone party_phone,cs.name seller_name,(SELECT tl.to_transaction_id FROM transaction_links tl WHERE tl.company_id=t.company_id AND tl.from_transaction_id=t.id AND tl.relation_type="challan_to_sale" LIMIT 1) sale_id FROM transactions t LEFT JOIN parties p ON p.id=t.party_id LEFT JOIN company_sellers cs ON cs.id=t.seller_id AND cs.company_id=t.company_id WHERE t.company_id=? AND t.txn_type="delivery_challan" AND t.deleted_at IS NULL';
     $params=[$cid];
     if($q!==''){ $sql.=' AND (t.document_no LIKE ? OR p.name LIKE ? OR p.phone LIKE ?)'; $like='%'.$q.'%'; $params[]=$like;$params[]=$like;$params[]=$like; }
     $sql.=' ORDER BY t.txn_date DESC,t.id DESC'; $st=$pdo->prepare($sql);$st->execute($params);$rows=$st->fetchAll();
@@ -209,7 +209,10 @@ function delivery_challans_list(): void {
             <span class="delivery-challan-date"><?=e(date('d/m/Y',$dcDateTimestamp))?></span>
           <?php else: ?>—<?php endif; ?>
         </td>
-        <td><?=e($r['party_name']??'')?></td>
+        <td class="delivery-challan-party-cell">
+          <strong><?=e($r['party_name']??'')?></strong>
+          <?php if(trim((string)($r['party_phone']??''))!==''): ?><small><?=e((string)$r['party_phone'])?></small><?php endif; ?>
+        </td>
         <td class="delivery-challan-number-cell">
           <strong><?=e($r['document_no'])?></strong>
           <small>COD: <?=e(money((float)($r['due']??0)))?></small>
@@ -249,6 +252,8 @@ function delivery_challans_list(): void {
 .delivery-challan-status-cell small{display:block}
 .delivery-challan-date-cell .delivery-challan-time{font-size:12px;font-weight:600;color:#334155;line-height:1.35;white-space:nowrap}
 .delivery-challan-date-cell .delivery-challan-date{font-size:12px;color:#64748b;line-height:1.35;white-space:nowrap;margin-top:2px}
+.delivery-challan-party-cell strong{display:block;font-size:13px;font-weight:500;color:#253247}
+.delivery-challan-party-cell small{display:block;font-size:11px;color:#64748b;margin-top:4px;white-space:nowrap}
 .delivery-challan-number-cell strong{display:block;font-size:13px;font-weight:600;color:#253247;white-space:nowrap}
 .delivery-challan-number-cell small{font-size:11px;color:#64748b;margin-top:4px;white-space:nowrap}
 .delivery-challan-status-cell .status{display:inline-flex}
