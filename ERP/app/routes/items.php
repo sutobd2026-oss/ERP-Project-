@@ -563,7 +563,7 @@ page_start('Items');
           </div>
           <?php else: ?>
           <div class="item-master-toolbar">
-            <button type="button" class="icon-circle" aria-label="Search">⌕</button>
+            <div class="item-search-wrap"><input id="itemSearch" placeholder="Search items" autocomplete="off" oninput="senseItemsLiveSearch(this)" onkeydown="if(event.key==='Enter')event.preventDefault()"></div>
             <div class="add-item-split"><button type="button" class="btn item-add-btn" onclick="openModal('itemModal')">＋ Add Service</button></div>
           </div>
           <?php endif; ?>
