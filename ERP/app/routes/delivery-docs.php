@@ -204,9 +204,9 @@ function delivery_challans_list(): void {
       <?php foreach($rows as $r): $converted=!empty($r['sale_id']) || strtolower((string)($r['status']??''))==='converted'; $cancelled=strtolower((string)($r['status']??''))==='cancelled'; ?>
       <tr>
         <td class="delivery-challan-date-cell">
-          <?php if(!empty($r['txn_date'])): $dcTimestamp=strtotime((string)$r['txn_date']); ?>
-            <span class="delivery-challan-time"><?=e(date('h:i A',$dcTimestamp))?></span>
-            <span class="delivery-challan-date"><?=e(date('d/m/Y',$dcTimestamp))?></span>
+          <?php if(!empty($r['txn_date'])): $dcDateTimestamp=strtotime((string)$r['txn_date']); $dcTimeTimestamp=strtotime((string)($r['created_at']??$r['txn_date'])); ?>
+            <span class="delivery-challan-time"><?=e(date('h:i A',$dcTimeTimestamp))?></span>
+            <span class="delivery-challan-date"><?=e(date('d/m/Y',$dcDateTimestamp))?></span>
           <?php else: ?>—<?php endif; ?>
         </td>
         <td><?=e($r['party_name']??'')?></td>
