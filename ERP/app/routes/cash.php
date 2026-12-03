@@ -204,10 +204,7 @@ if($route==='cash'){
       letter-spacing:.2px;
     }
     .cash-adjust-btn{
-      margin-top:2px;border:0!important;border-radius:8px!important;
-      padding:10px 15px!important;min-height:38px;
-      box-shadow:0 2px 6px rgba(20,110,190,.18);
-      font-weight:600;
+      border-radius:5px!important;
     }
     .cash-transactions-panel{
       background:#fff!important;border:1px solid #d7e0e8!important;
