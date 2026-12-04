@@ -838,7 +838,7 @@ body:has(.transaction-form.txn-compact) .entry-table table th{
   background:#f7f9fc!important;
   color:#506178!important;
   border-bottom:1px solid #dde5ef!important;
-  font-size:10px!important;
+  font-size:14px!important;
   font-weight:700!important;
   letter-spacing:.35px;
   text-transform:uppercase;
