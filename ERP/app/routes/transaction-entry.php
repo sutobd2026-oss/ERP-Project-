@@ -139,7 +139,7 @@ window.SutoTxnBundleMap=<?=json_encode($bundleMapTxn,JSON_UNESCAPED_UNICODE|JSON
   <?php endif; ?>
   <div class="grid2" style="margin-top:12px">
     <div class="seller-description-stack">
-      <div class="form-group"><label>Description / Note</label><textarea name="notes" rows="3" placeholder="Add description (5421)"><?=e((string)($formRestore['notes']??($editTx['notes']??'')))?></textarea></div>
+      <div class="form-group"><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($formRestore['notes']??($editTx['notes']??'')))?></textarea></div>
       <?php if($isSale)render_company_seller_select_v250($sellerRows,$selectedSellerId,(string)($editTx['created_by_name']??$u['name']??'')); ?>
     </div>
     <div class="payment-box"><div class="panel-head payment-panel-head"><div class="payment-title-wrap"><h2>Payment</h2><?php if($isSale): ?><label class="received-toggle"><input type="checkbox" id="receivedToggle" name="received" value="1" <?=((!empty($formRestore['received'])) || ($editTx && (float)$editTx['due']<=0.009 && (float)$editTx['total']>0))?'checked':''?>> <span>Received</span></label><?php endif; ?></div><span class="subtle">Multiple methods allowed</span></div>
