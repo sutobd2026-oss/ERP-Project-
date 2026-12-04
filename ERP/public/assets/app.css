@@ -857,9 +857,9 @@ body:has(.transaction-form.txn-compact) .entry-table .item-picker-cell{min-width
 body:has(.transaction-form.txn-compact) .entry-table .item-live-search .item-search-input{
   height:32px!important;
   border:1px solid #ced9e7!important;
-  border-radius:6px!important;
+  border-radius:5px!important;
   background:#fff!important;
-  font-size:12px!important;
+  font-size:14px!important;
 }
 body:has(.transaction-form.txn-compact) .entry-table .qty,
 body:has(.transaction-form.txn-compact) .entry-table .price,
