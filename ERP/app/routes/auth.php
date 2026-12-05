@@ -127,7 +127,95 @@ if ($route==='platform-login') {
 if ($route==='platform-logout') { unset($_SESSION['platform_admin_id']); redirect('platform-login'); }
 if ($route==='platform-audit') { require __DIR__.'/../platform_audit_v189.php'; exit; }
 
-if ($route==='register') { if(user())redirect('dashboard'); if($_SERVER['REQUEST_METHOD']==='POST'){check_csrf();$name=trim($_POST['name']??'');$email=trim($_POST['email']??'');$pass=$_POST['password']??'';$company=trim($_POST['company_name']??'');$phone=trim($_POST['phone']??'');$address=trim($_POST['address']??'');$biz=trim($_POST['business_type']??'');$fy=$_POST['financial_year_mode']??'july_june';$currency=$_POST['currency_code']??'BDT';if(!$name||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($pass)<8||!$company){flash('error','Name, company, valid email and password (8+ chars) are required.');redirect('register');}$pdo=db();try{$pdo->beginTransaction();$pdo->prepare('INSERT INTO companies(name,email,phone,address,business_type,currency_code,financial_year_mode,financial_year_start) VALUES(?,?,?,?,?,?,?,?)')->execute([$company,$email,$phone,$address,$biz,$currency,$fy,$fy==='jan_dec'?1:7]);$cid=(int)$pdo->lastInsertId();$pdo->prepare('INSERT INTO users(company_id,name,email,password_hash,role,status) VALUES(?,?,?,?,"super_admin","active")')->execute([$cid,$name,$email,password_hash($pass,PASSWORD_DEFAULT)]);$uid=(int)$pdo->lastInsertId();$pdo->prepare('INSERT INTO roles(company_id,name) VALUES(? ,"Super Admin")')->execute([$cid]);foreach([['view','View'],['add','Add'],['edit','Edit'],['delete','Delete'],['print','Print'],['export','Export'],['approve','Approve']] as $p)$pdo->prepare('INSERT INTO permissions(code,label) VALUES(?,?) ON DUPLICATE KEY UPDATE label=VALUES(label)')->execute($p);$pdo->prepare('INSERT INTO branches(company_id,name,code,is_default) VALUES(? ,"Main Branch","MAIN",1)')->execute([$cid]);$pdo->prepare('INSERT INTO units(company_id,name,symbol) VALUES(? ,"Piece","pcs")')->execute([$cid]);$pdo->commit();session_regenerate_id(true);$_SESSION['uid']=$uid;redirect('dashboard');}catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();flash('error',$e->getCode()==='23000'?'This email may already be registered.':'Registration failed.');redirect('register');}} ?><!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Create Company</title><link rel="stylesheet" href="<?=e(url('assets/app.css'))?>"></head><body class="auth"><div class="auth-card wide"><div class="auth-brand"><span class="brandmark">SA</span><span>sense</span></div><h1>Create your company</h1><p>The first account becomes the Super Admin / Company Owner.</p><?php foreach(flashes() as $f):?><div class="alert <?=$f[0]?>"><?=e($f[1])?></div><?php endforeach;?><form method="post" class="grid2"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><div class="form-group"><label>Admin Name*</label><input name="name" required></div><div class="form-group"><label>Admin Email*</label><input name="email" type="email" required></div><div class="form-group"><label>Password*</label><input name="password" type="password" minlength="8" required></div><div class="form-group"><label>Company Name*</label><input name="company_name" required></div><div class="form-group"><label>Company Phone</label><input name="phone"></div><div class="form-group"><label>Business Type</label><input name="business_type"></div><div class="form-group"><label>Currency</label><select name="currency_code"><option value="BDT">BDT — ৳</option><option value="USD">USD — $</option><option value="EUR">EUR — €</option></select></div><div class="form-group"><label>Financial Year</label><select name="financial_year_mode"><option value="july_june">1 July – 30 June</option><option value="jan_dec">1 January – 31 December</option></select></div><div class="form-group span2"><label>Company Address</label><textarea name="address"></textarea></div><div class="span2"><button class="btn primary" style="width:100%;justify-content:center">Create Company & Admin Account</button></div></form></div></body></html><?php exit; }
+if ($route==='register') {
+    if(user()) redirect('dashboard');
+
+    if($_SERVER['REQUEST_METHOD']==='POST'){
+        check_csrf();
+        $name=trim((string)($_POST['name']??''));
+        $email=strtolower(trim((string)($_POST['email']??'')));
+        $pass=(string)($_POST['password']??'');
+        $company=trim((string)($_POST['company_name']??''));
+        $phone=trim((string)($_POST['phone']??''));
+        $address=trim((string)($_POST['address']??''));
+        $biz=trim((string)($_POST['business_type']??''));
+        $fy=(string)($_POST['financial_year_mode']??'july_june');
+        $currency=(string)($_POST['currency_code']??'BDT');
+
+        if($name==='' || !filter_var($email,FILTER_VALIDATE_EMAIL) || strlen($pass)<8 || $company===''){
+            flash('error','Name, company, valid email and password (8+ chars) are required.');
+            redirect('register');
+        }
+
+        $pdo=db();
+        $lockName='sense_reg_'.substr(hash('sha256',$email),0,48);
+        $lockAcquired=false;
+        $duplicateEmail=false;
+
+        try{
+            // Serialize registrations for the same normalized email. The lock is
+            // held until the company and owner user are committed, closing the
+            // race where two simultaneous requests could create duplicate accounts.
+            $lock=$pdo->prepare('SELECT GET_LOCK(?,10)');
+            $lock->execute([$lockName]);
+            if((int)$lock->fetchColumn()!==1){
+                throw new RuntimeException('Registration is busy for this email. Please try again.');
+            }
+            $lockAcquired=true;
+
+            // Email is a global login identity in sense, not a per-company value.
+            // Check both tables so orphaned company records also reserve the email.
+            $existing=$pdo->prepare('SELECT
+                (SELECT COUNT(*) FROM users WHERE LOWER(TRIM(email))=?)
+                +
+                (SELECT COUNT(*) FROM companies WHERE LOWER(TRIM(email))=?)');
+            $existing->execute([$email,$email]);
+            if((int)$existing->fetchColumn()>0){
+                $duplicateEmail=true;
+                throw new RuntimeException('This email is already registered.');
+            }
+
+            $pdo->beginTransaction();
+            $pdo->prepare('INSERT INTO companies(name,email,phone,address,business_type,currency_code,financial_year_mode,financial_year_start) VALUES(?,?,?,?,?,?,?,?)')
+                ->execute([$company,$email,$phone,$address,$biz,$currency,$fy,$fy==='jan_dec'?1:7]);
+            $cid=(int)$pdo->lastInsertId();
+
+            $pdo->prepare('INSERT INTO users(company_id,name,email,password_hash,role,status) VALUES(?,?,?,?,"super_admin","active")')
+                ->execute([$cid,$name,$email,password_hash($pass,PASSWORD_DEFAULT)]);
+            $uid=(int)$pdo->lastInsertId();
+
+            $pdo->prepare('INSERT INTO roles(company_id,name) VALUES(?,"Super Admin")')->execute([$cid]);
+            foreach([['view','View'],['add','Add'],['edit','Edit'],['delete','Delete'],['print','Print'],['export','Export'],['approve','Approve']] as $permission){
+                $pdo->prepare('INSERT INTO permissions(code,label) VALUES(?,?) ON DUPLICATE KEY UPDATE label=VALUES(label)')
+                    ->execute($permission);
+            }
+            $pdo->prepare('INSERT INTO branches(company_id,name,code,is_default) VALUES(?,"Main Branch","MAIN",1)')->execute([$cid]);
+            $pdo->prepare('INSERT INTO units(company_id,name,symbol) VALUES(?,"Piece","pcs")')->execute([$cid]);
+
+            $pdo->commit();
+
+            try{$release=$pdo->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);}catch(Throwable $ignored){}
+            $lockAcquired=false;
+
+            session_regenerate_id(true);
+            $_SESSION['uid']=$uid;
+            redirect('dashboard');
+        }catch(Throwable $e){
+            if($pdo->inTransaction()) $pdo->rollBack();
+            if($lockAcquired){
+                try{$release=$pdo->prepare('SELECT RELEASE_LOCK(?)');$release->execute([$lockName]);}catch(Throwable $ignored){}
+            }
+            if($duplicateEmail){
+                flash('error','This email is already registered. Please login with this email or use a different email address.');
+            }else{
+                error_log('Company registration failed: '.$e->getMessage());
+                flash('error',$e->getCode()==='23000'?'This email or company registration details already exist.':'Registration failed. Please try again.');
+            }
+            redirect('register');
+        }
+    }
+
+    ?><!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Create Company</title><link rel="stylesheet" href="<?=e(url('assets/app.css'))?>"></head><body class="auth"><div class="auth-card wide"><div class="auth-brand"><span class="brandmark">SA</span><span>sense</span></div><h1>Create your company</h1><p>The first account becomes the Super Admin / Company Owner.</p><?php foreach(flashes() as $f):?><div class="alert <?=$f[0]?>"><?=e($f[1])?></div><?php endforeach;?><form method="post" class="grid2"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><div class="form-group"><label>Admin Name*</label><input name="name" required></div><div class="form-group"><label>Admin Email*</label><input name="email" type="email" required></div><div class="form-group"><label>Password*</label><input name="password" type="password" minlength="8" required></div><div class="form-group"><label>Company Name*</label><input name="company_name" required></div><div class="form-group"><label>Company Phone</label><input name="phone"></div><div class="form-group"><label>Business Type</label><input name="business_type"></div><div class="form-group"><label>Currency</label><select name="currency_code"><option value="BDT">BDT — ৳</option><option value="USD">USD — $</option><option value="EUR">EUR — €</option></select></div><div class="form-group"><label>Financial Year</label><select name="financial_year_mode"><option value="july_june">1 July – 30 June</option><option value="jan_dec">1 January – 31 December</option></select></div><div class="form-group span2"><label>Company Address</label><textarea name="address"></textarea></div><div class="span2"><button class="btn primary" style="width:100%;justify-content:center">Create Company & Admin Account</button></div></form></div></body></html><?php exit; }
 
 // Public entry points: login, company registration, and invitation acceptance.
 // All other routes require an authenticated user before route-specific code accesses $u.
