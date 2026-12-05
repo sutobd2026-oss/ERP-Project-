@@ -209,7 +209,7 @@ if($route==='bank-accounts'){
     page_start('Bank Account');
     ?>
     <style>
-      .bank-page-v122{height:calc(100vh - 80px);min-height:520px;display:grid;grid-template-columns:420px minmax(0,1fr);gap:10px;overflow:hidden;margin:-1px -2px -2px}
+      .bank-page-v122{height:calc(100vh - 80px);min-height:520px;display:grid;grid-template-columns:340px minmax(0,1fr);gap:10px;overflow:hidden;margin:-1px -2px -2px}
       .bank-left-v122,.bank-right-v122{background:#fff;border:1px solid #dfe5ec;min-width:0;min-height:0;box-shadow:0 1px 4px rgba(20,33,48,.06)}
       .bank-left-v122{display:flex;flex-direction:column;overflow:hidden}
       .bank-left-top-v122{padding:14px 14px;border-bottom:1px solid #e4e8ed;display:flex;justify-content:space-between;align-items:center;gap:12px;background:#fff}
