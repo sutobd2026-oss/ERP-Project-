@@ -165,7 +165,7 @@ if($route==='cash'){
     /* Cash movements: one row per cash ledger entry, newest first. */
     $q=$pdo->prepare('
         SELECT le.id, le.entry_date, le.debit, le.credit, le.memo,
-               t.id transaction_id, t.txn_type, t.document_no, t.txn_date transaction_datetime,
+               t.id transaction_id, t.txn_type, t.document_no, t.txn_date transaction_date, t.created_at transaction_created_at,
                p.name party_name
         FROM ledger_entries le
         LEFT JOIN transactions t ON t.id=le.transaction_id AND t.company_id=le.company_id
@@ -447,19 +447,20 @@ if($route==='cash'){
                 if($name==='')$name=(string)($r['memo']??'Cash');
                 $amount=(float)$r['debit']-(float)$r['credit'];
                 $positive=$amount>=0;
-                // Transaction dates are DATETIME values. ledger_entries.entry_date
-                // is date-only, so use it only as a date fallback and never display
-                // its midnight as a fabricated 12:00 AM transaction time.
-                $dateTimeRaw=trim((string)($r['transaction_datetime']??''));
-                $dateRaw=$dateTimeRaw!==''?$dateTimeRaw:(string)($r['entry_date']??'');
+                // Show the document date from txn_date and the real creation time
+                // from transactions.created_at. The ledger entry date is date-only.
+                $transactionDateRaw=trim((string)($r['transaction_date']??''));
+                $dateRaw=$transactionDateRaw!==''?$transactionDateRaw:(string)($r['entry_date']??'');
+                $createdAtRaw=trim((string)($r['transaction_created_at']??''));
                 $dateLabel='—'; $timeLabel='—';
                 if($dateRaw!==''){
-                    $ts=strtotime($dateRaw);
-                    if($ts!==false){
-                        $dateLabel=date('d/m/Y',$ts);
-                        if($dateTimeRaw!=='' && date('H:i:s',$ts)!=='00:00:00'){
-                            $timeLabel=date('h:i A',$ts);
-                        }
+                    $dateTs=strtotime($dateRaw);
+                    if($dateTs!==false)$dateLabel=date('d/m/Y',$dateTs);
+                }
+                if($createdAtRaw!==''){
+                    $createdTs=strtotime($createdAtRaw);
+                    if($createdTs!==false && date('H:i:s',$createdTs)!=='00:00:00'){
+                        $timeLabel=date('h:i A',$createdTs);
                     }
                 }
                 $transactionId=(int)($r['transaction_id']??0);
