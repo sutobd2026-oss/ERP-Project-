@@ -135,6 +135,7 @@ if ($route==='register') {
         $name=trim((string)($_POST['name']??''));
         $email=strtolower(trim((string)($_POST['email']??'')));
         $pass=(string)($_POST['password']??'');
+        $passConfirm=(string)($_POST['password_confirm']??'');
         $company=trim((string)($_POST['company_name']??''));
         $phone=trim((string)($_POST['phone']??''));
         $address=trim((string)($_POST['address']??''));
@@ -144,6 +145,22 @@ if ($route==='register') {
 
         if($name==='' || !filter_var($email,FILTER_VALIDATE_EMAIL) || strlen($pass)<8 || $company===''){
             flash('error','Name, company, valid email and password (8+ chars) are required.');
+            redirect('register');
+        }
+        if($passConfirm==='' || !hash_equals($pass,$passConfirm)){
+            flash('error','Passwords do not match. Please enter the same password in both fields.');
+            redirect('register');
+        }
+        if(!preg_match('/^(013|014|015|016|017|018|019)[0-9]{8}$/',$phone)){
+            flash('error','Company Phone must be an 11-digit Bangladesh mobile number starting with 013–019.');
+            redirect('register');
+        }
+        if($biz===''){
+            flash('error','Business Type is required.');
+            redirect('register');
+        }
+        if($address===''){
+            flash('error','Company Address is required.');
             redirect('register');
         }
 
@@ -215,7 +232,7 @@ if ($route==='register') {
         }
     }
 
-    ?><!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Create Company</title><link rel="stylesheet" href="<?=e(url('assets/app.css'))?>"></head><body class="auth"><div class="auth-card wide"><div class="auth-brand"><span class="brandmark">SA</span><span>sense</span></div><h1>Create your company</h1><p>The first account becomes the Super Admin / Company Owner.</p><?php foreach(flashes() as $f):?><div class="alert <?=$f[0]?>"><?=e($f[1])?></div><?php endforeach;?><form method="post" class="grid2"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><div class="form-group"><label>Admin Name*</label><input name="name" required></div><div class="form-group"><label>Admin Email*</label><input name="email" type="email" required></div><div class="form-group"><label>Password*</label><input name="password" type="password" minlength="8" required></div><div class="form-group"><label>Company Name*</label><input name="company_name" required></div><div class="form-group"><label>Company Phone</label><input name="phone"></div><div class="form-group"><label>Business Type</label><input name="business_type"></div><div class="form-group"><label>Currency</label><select name="currency_code"><option value="BDT">BDT — ৳</option><option value="USD">USD — $</option><option value="EUR">EUR — €</option></select></div><div class="form-group"><label>Financial Year</label><select name="financial_year_mode"><option value="july_june">1 July – 30 June</option><option value="jan_dec">1 January – 31 December</option></select></div><div class="form-group span2"><label>Company Address</label><textarea name="address"></textarea></div><div class="span2"><button class="btn primary" style="width:100%;justify-content:center">Create Company & Admin Account</button></div></form></div></body></html><?php exit; }
+    ?><!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Create Company</title><link rel="stylesheet" href="<?=e(url('assets/app.css'))?>"></head><body class="auth"><div class="auth-card wide"><div class="auth-brand"><span class="brandmark">SA</span><span>sense</span></div><h1>Create your company</h1><p>The first account becomes the Super Admin / Company Owner.</p><?php foreach(flashes() as $f):?><div class="alert <?=$f[0]?>"><?=e($f[1])?></div><?php endforeach;?><form method="post" class="grid2"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><div class="form-group"><label>Admin Name*</label><input name="name" required></div><div class="form-group"><label>Admin Email*</label><input name="email" type="email" required></div><div class="form-group"><label>Password*</label><input name="password" type="password" minlength="8" autocomplete="new-password" required></div><div class="form-group"><label>Confirm Password*</label><input name="password_confirm" type="password" minlength="8" autocomplete="new-password" required></div><div class="form-group"><label>Company Name*</label><input name="company_name" required></div><div class="form-group"><label>Company Phone*</label><input name="phone" type="tel" required maxlength="11" minlength="11" inputmode="numeric" pattern="(013|014|015|016|017|018|019)[0-9]{8}" placeholder="01712345678" title="Enter an 11-digit Bangladesh mobile number starting with 013–019."></div><div class="form-group"><label>Business Type*</label><input name="business_type" required></div><div class="form-group"><label>Currency</label><select name="currency_code"><option value="BDT">BDT — ৳</option><option value="USD">USD — $</option><option value="EUR">EUR — €</option></select></div><div class="form-group"><label>Financial Year</label><select name="financial_year_mode"><option value="july_june">1 July – 30 June</option><option value="jan_dec">1 January – 31 December</option></select></div><div class="form-group span2"><label>Company Address*</label><textarea name="address" required></textarea></div><div class="span2"><button class="btn primary" style="width:100%;justify-content:center">Create Company & Admin Account</button></div></form></div></body></html><?php exit; }
 
 // Public entry points: login, company registration, and invitation acceptance.
 // All other routes require an authenticated user before route-specific code accesses $u.
