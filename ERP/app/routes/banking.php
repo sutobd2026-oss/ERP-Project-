@@ -232,7 +232,19 @@ if($route==='bank-accounts'){
       .bank-detail-grid-v122{display:grid;grid-template-columns:repeat(2,minmax(140px,1fr));gap:8px 34px}.bank-detail-label-v122{color:#8a96a6;font-size:12px}.bank-detail-value-v122{font-size:14px;color:#27313f;font-weight:600;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .bank-detail-actions-v122{display:flex;flex-direction:column;align-items:flex-end;gap:12px}.bank-balance-v122{text-align:right}.bank-balance-label-v122{font-size:12px;color:#8a96a6}.bank-balance-value-v122{font-size:20px;font-weight:700;color:#10b981;margin-top:3px}
       .bank-move-wrap-v122{position:relative}.bank-move-btn-v122{border:0;background:#168fe9;color:#fff;border-radius:7px;padding:10px 14px;font-weight:600;cursor:pointer}.bank-action-split-v147{position:relative;display:inline-flex;align-items:stretch}.bank-move-main-v147{border-radius:7px 0 0 7px;padding-left:16px;padding-right:16px}.bank-move-caret-v147{border:0;border-left:1px solid rgba(255,255,255,.28);background:#168fe9;color:#fff;padding:0 10px;border-radius:0 7px 7px 0;cursor:pointer;font-size:13px}.bank-move-caret-v147:hover,.bank-move-main-v147:hover{filter:brightness(.98)}.bank-move-menu-v122{display:none;position:absolute;right:0;top:42px;width:170px;background:#fff;border:1px solid #d8dee7;border-radius:6px;box-shadow:0 10px 24px rgba(20,33,48,.16);z-index:100;overflow:hidden}.bank-move-menu-v122.show{display:block}.bank-move-menu-v122 button{width:100%;border:0;background:#fff;text-align:left;padding:11px 13px;cursor:pointer;font-size:13px}.bank-move-menu-v122 button:hover{background:#f4f8fb}
-      .bank-action-pair-v149{display:inline-flex;gap:8px;align-items:center}.bank-action-pair-v149 .bank-move-btn-v122{border:0;color:#fff;background:#168fe9;border-radius:7px;padding:10px 18px;font-weight:600;cursor:pointer}.bank-action-pair-v149 .bank-move-btn-v122:hover{filter:brightness(.97)}.bank-action-pair-v149 .bank-withdraw-v149{background:#168fe9}.bank-action-pair-v149 .bank-deposit-v149{background:#168fe9}
+      .bank-action-pair-v149{display:inline-flex;gap:8px;align-items:center}
+        
+    .bank-action-pair-v149 .bank-move-btn-v122{
+    font-size: 14px;
+    color: #fff;
+    border: 1px solid;
+    border-radius: 10px;
+    height: 40px;
+    cursor: pointer;
+}
+        .bank-action-pair-v149 .bank-move-btn-v122:hover{
+            filter:brightness(.97)}
+        .bank-action-pair-v149 .bank-withdraw-v149{background:#168fe9}.bank-action-pair-v149 .bank-deposit-v149{background:#168fe9}
 
       .bank-tx-v122{display:flex;flex-direction:column;min-height:0;flex:1}.bank-tx-head-v122{padding:16px 12px 10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}.bank-tx-title-v122{font-size:16px;font-weight:700;color:#334155}.bank-tx-search-v122{width:min(300px,45%);border:1px solid #d5dce5;border-radius:4px;height:34px;padding:0 10px;outline:0}.bank-tx-search-v122:focus{border-color:#1683ea;box-shadow:0 0 0 2px rgba(22,131,234,.08)}
       .bank-tx-scroll-v122{overflow:auto;min-height:0;flex:1;border-top:1px solid #e2e8ef}.bank-tx-table-v122{width:100%;min-width:680px;border-collapse:collapse}.bank-tx-table-v122 th,.bank-tx-table-v122 td{padding:11px 10px;border-bottom:1px solid #edf1f4;font-size:13px;white-space:nowrap}.bank-tx-table-v122 th{position:sticky;top:0;background:#fafbfd;color:#657286;font-size:11px;text-align:left;z-index:2}.bank-tx-table-v122 tbody tr:hover{background:#f8fbfe}.bank-in-v122{color:#10b981;font-weight:700}.bank-out-v122{color:#ef4444;font-weight:700}.bank-empty-v122{padding:34px;text-align:center;color:#8a96a6}
