@@ -165,11 +165,11 @@ if($route==='cash'){
     /* Cash movements: one row per cash ledger entry, newest first. */
     $q=$pdo->prepare('
         SELECT le.id, le.entry_date, le.debit, le.credit, le.memo,
-               t.txn_type, t.document_no,
+               t.id transaction_id, t.txn_type, t.document_no, t.txn_date transaction_datetime,
                p.name party_name
         FROM ledger_entries le
-        LEFT JOIN transactions t ON t.id=le.transaction_id
-        LEFT JOIN parties p ON p.id=t.party_id
+        LEFT JOIN transactions t ON t.id=le.transaction_id AND t.company_id=le.company_id
+        LEFT JOIN parties p ON p.id=t.party_id AND p.company_id=le.company_id
         WHERE le.company_id=? AND le.account_code IN ("1000","1100")
           AND (t.deleted_at IS NULL OR t.id IS NULL)
         ORDER BY le.id DESC
@@ -235,7 +235,7 @@ if($route==='cash'){
     }
     .cash-table-wrap{overflow-x:auto!important;overflow-y:visible!important;padding:0 6px 6px;}
     .cash-ledger-table{
-      width:100%;min-width:760px;border-collapse:separate!important;border-spacing:0;
+      width:100%;min-width:820px;border-collapse:separate!important;border-spacing:0;
       table-layout:fixed;font-size:13px;
     }
     .cash-ledger-table thead th{
@@ -245,12 +245,11 @@ if($route==='cash'){
       font-size:11px!important;font-weight:500!important;text-transform:uppercase;
       letter-spacing:.15px;white-space:nowrap;
     }
-    .cash-ledger-table thead th:nth-child(1){width:34px;text-align:center;}
-    .cash-ledger-table thead th:nth-child(2){width:145px;}
+    .cash-ledger-table thead th:nth-child(1){width:145px;}
+    .cash-ledger-table thead th:nth-child(2){width:165px;}
     .cash-ledger-table thead th:nth-child(3){width:300px;}
-    .cash-ledger-table thead th:nth-child(4){width:165px;}
-    .cash-ledger-table thead th:nth-child(5){width:150px;text-align:right;}
-    .cash-ledger-table thead th:nth-child(6){width:60px;text-align:center;}
+    .cash-ledger-table thead th:nth-child(4){width:150px;text-align:right;}
+    .cash-ledger-table thead th:nth-child(5){width:124px;text-align:center;}
     .cash-ledger-table tbody tr{background:#fff!important;}
     .cash-ledger-table tbody tr:nth-child(even){background:#fafbfc!important;}
     .cash-ledger-table tbody td{
@@ -259,8 +258,13 @@ if($route==='cash'){
       color:#344b5d!important;vertical-align:middle!important;
       white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     }
-    .cash-ledger-table tbody td:nth-child(5){text-align:right;font-weight:600;}
-    .cash-ledger-table tbody td:nth-child(6){text-align:center;overflow:visible!important;}
+    .cash-ledger-table tbody td:nth-child(4){text-align:right;font-weight:600;}
+    .cash-ledger-table tbody td:nth-child(5){text-align:center;overflow:visible!important;}
+    .cash-date-time-cell-v84{line-height:1.25}
+    .cash-date-time-cell-v84 .cash-time-v84,
+    .cash-date-time-cell-v84 .cash-date-v84{display:block;white-space:nowrap}
+    .cash-date-time-cell-v84 .cash-time-v84{font-size:12px;font-weight:600;color:#40566a}
+    .cash-date-time-cell-v84 .cash-date-v84{font-size:11px;color:#7b8997;margin-top:3px}
     .cash-dot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:middle;}
     .cash-dot.in{background:#59d989;}.cash-dot.out{background:#ef7777;}
     .cash-in{color:#08ba78!important;}.cash-out{color:#e45d67!important;}
@@ -428,10 +432,9 @@ if($route==='cash'){
           <table class="cash-ledger-table">
             <thead>
               <tr>
-                <th></th>
+                <th>DATE &amp; TIME</th>
                 <th>TYPE</th>
                 <th>NAME</th>
-                <th>DATE</th>
                 <th>AMOUNT</th>
                 <th>ACTION</th>
               </tr>
@@ -444,24 +447,44 @@ if($route==='cash'){
                 if($name==='')$name=(string)($r['memo']??'Cash');
                 $amount=(float)$r['debit']-(float)$r['credit'];
                 $positive=$amount>=0;
-                $dateRaw=(string)($r['entry_date']??'');
-                $dateLabel='—';
+                // Transaction dates are DATETIME values. ledger_entries.entry_date
+                // is date-only, so use it only as a date fallback and never display
+                // its midnight as a fabricated 12:00 AM transaction time.
+                $dateTimeRaw=trim((string)($r['transaction_datetime']??''));
+                $dateRaw=$dateTimeRaw!==''?$dateTimeRaw:(string)($r['entry_date']??'');
+                $dateLabel='—'; $timeLabel='—';
                 if($dateRaw!==''){
                     $ts=strtotime($dateRaw);
-                    if($ts!==false)$dateLabel=date('d/m/Y, h:i A',$ts);
+                    if($ts!==false){
+                        $dateLabel=date('d/m/Y',$ts);
+                        if($dateTimeRaw!=='' && date('H:i:s',$ts)!=='00:00:00'){
+                            $timeLabel=date('h:i A',$ts);
+                        }
+                    }
                 }
-                $searchText=strtolower($label.' '.$name.' '.$dateLabel.' '.$amount);
+                $transactionId=(int)($r['transaction_id']??0);
+                $previewUrl='';
+                if($transactionId>0 && in_array($tt,['sale','purchase'],true)){
+                    $previewRoute=$tt==='sale'?'sales':'purchase';
+                    $previewUrl=url($previewRoute.'?view='.$transactionId.'&print_preview=1');
+                }
+                $searchText=strtolower($label.' '.$name.' '.$dateLabel.' '.$timeLabel.' '.$amount.' '.($r['document_no']??''));
               ?>
               <tr data-cash-search="<?=e($searchText)?>">
-                <td><span class="cash-dot <?=$positive?'in':'out'?>"></span></td>
-                <td><?=e($label)?></td>
+                <td class="cash-date-time-cell-v84">
+                  <span class="cash-time-v84"><?=e($timeLabel)?></span>
+                  <span class="cash-date-v84"><?=e($dateLabel)?></span>
+                </td>
+                <td><span class="cash-dot <?=$positive?'in':'out'?>"></span> <?=e($label)?></td>
                 <td><?=e($name)?></td>
-                <td><?=e($dateLabel)?></td>
                 <td class="<?=$positive?'cash-in':'cash-out'?>"><?=money(abs($amount))?></td>
                 <td class="cash-action-v83">
-  <button type="button" class="cash-action-button-v83" aria-haspopup="true" aria-expanded="false" title="Actions">
-    ⋮
-  </button>
+  <div class="cash-row-actions-v84">
+    <?php if($previewUrl!==''): ?><a class="cash-preview-button-v84" href="<?=e($previewUrl)?>">Preview</a><?php endif; ?>
+    <button type="button" class="cash-action-button-v83" aria-haspopup="true" aria-expanded="false" title="Actions">
+      ⋮
+    </button>
+  </div>
   <div class="cash-action-menu-v83">
     <a href="<?=e(url('cash?view='.(int)$r['id']))?>">View/Edit</a>
     <form method="post" style="margin:0;">
@@ -482,7 +505,7 @@ if($route==='cash'){
               </tr>
               <?php endforeach; ?>
               <?php if(!$cashRows): ?>
-                <tr><td colspan="6" class="subtle">No cash transactions found.</td></tr>
+                <tr><td colspan="5" class="subtle">No cash transactions found.</td></tr>
               <?php endif; ?>
             </tbody>
           </table>
