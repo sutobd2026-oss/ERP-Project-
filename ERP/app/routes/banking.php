@@ -216,8 +216,8 @@ if($route==='bank-accounts'){
       .bank-total-wrap-v151{min-width:0}
       .bank-total-label-v151{font-size:11px;color:#8a96a6;line-height:1.2}
       .bank-total-value-v151{margin-top:3px;font-size:19px;line-height:1.15;font-weight:700;color:#10b981;white-space:nowrap}
-      .bank-add-v122{background:#f7a61a;border:1px solid #f7a61a;color:#fff;border-radius:22px;padding:10px 16px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
-      .bank-add-v122:hover{filter:brightness(.98)}
+      .bank-add-v122{border:1px solid;border-radius:10px;height:32px}
+      .bank-add-v122:hover{filter:brightness(.90)}
       .bank-list-head-v122{display:grid;grid-template-columns:1fr 110px 30px;padding:11px 14px;background:#f8fafc;border-bottom:1px solid #dfe5ec;color:#596779;font-size:12px;font-weight:700}
       .bank-list-v122{overflow:auto;min-height:0}
       .bank-row-v122{display:grid;grid-template-columns:1fr 110px 30px;align-items:center;padding:14px 12px;border-bottom:1px solid #e8edf2;min-height:72px;cursor:pointer;position:relative}
@@ -243,7 +243,7 @@ if($route==='bank-accounts'){
     </style>
     <div class="bank-page-v122">
       <section class="bank-left-v122">
-        <div class="bank-left-top-v122"><div class="bank-total-wrap-v151"><div class="bank-total-label-v151">TOTAL BANK VALUE</div><div class="bank-total-value-v151"><?=money($totalBankValue)?></div></div><button type="button" class="bank-add-v122" onclick="document.getElementById('bankAddModalV122').classList.add('show')">⊕ Add Bank</button></div>
+        <div class="bank-left-top-v122"><div class="bank-total-wrap-v151"><div class="bank-total-label-v151">TOTAL BANK VALUE</div><div class="bank-total-value-v151"><?=money($totalBankValue)?></div></div><button type="button" class="bank-add-v122" onclick="document.getElementById('bankAddModalV122').classList.add('show')">Add Bank AC</button></div>
         <div class="bank-list-head-v122"><span>ACCOUNT NAME</span><span style="text-align:right">AMOUNT</span><span></span></div>
         <div class="bank-list-v122">
           <?php foreach($banks as $b): $bid=(int)$b['id']; $bal=bank_balance($cid,$bid); $used=($viewCount[$bid]??0)>0; ?>
