@@ -291,10 +291,12 @@ function delivery_challans_list(): void {
           <small>COD: <?=e(money((float)($r['due']??0)))?></small>
         </td>
         <td class="delivery-challan-amount-cell">
-          <span class="delivery-challan-item-amount-label">Total Item Amount</span>
-          <strong class="delivery-challan-item-amount"><?=e(money((float)($r['subtotal']??0)))?></strong>
-          <span class="delivery-challan-grand-amount-label">Total Amount</span>
-          <strong class="delivery-challan-grand-amount"><?=e(money((float)$r['total']))?></strong>
+          <div class="delivery-challan-amount-line delivery-challan-item-amount">
+            <span>TIA =</span><strong><?=e(money((float)($r['subtotal']??0)))?></strong>
+          </div>
+          <div class="delivery-challan-amount-line delivery-challan-grand-amount">
+            <span>TA =</span><strong><?=e(money((float)$r['total']))?></strong>
+          </div>
         </td>
         <td class="delivery-challan-status-cell">
           <span class="status <?=$converted?'paid':($cancelled?'delivery-challan-status-cancelled':'open')?>"><?=e($converted?'Converted':($cancelled?'Cancelled':ucfirst((string)$r['status'])))?></span>
@@ -355,11 +357,12 @@ function delivery_challans_list(): void {
 .delivery-filter-total-grand{background:#f8fafc;border-color:#d9e2ec}
 .delivery-filter-total-grand strong{color:#1f2937}
 .delivery-challan-amount-cell{min-width:150px;vertical-align:middle}
-.delivery-challan-amount-cell span,.delivery-challan-amount-cell strong{display:block}
-.delivery-challan-item-amount-label,.delivery-challan-grand-amount-label{font-size:10px;color:#718096;font-weight:600;line-height:1.3}
-.delivery-challan-item-amount{font-size:12px;color:#475569;font-weight:600;line-height:1.45;white-space:nowrap}
-.delivery-challan-grand-amount-label{margin-top:5px}
-.delivery-challan-grand-amount{font-size:13px;color:#159b70;font-weight:700;line-height:1.45;white-space:nowrap}
+.delivery-challan-amount-line{display:flex;align-items:baseline;justify-content:flex-start;gap:5px;white-space:nowrap;line-height:1.35}
+.delivery-challan-amount-line span,.delivery-challan-amount-line strong{display:inline!important;margin:0!important;white-space:nowrap}
+.delivery-challan-item-amount{font-size:14px;color:#475569;font-weight:600}
+.delivery-challan-item-amount span,.delivery-challan-item-amount strong{font-size:14px;color:inherit;font-weight:600}
+.delivery-challan-grand-amount{margin-top:3px;font-size:12px;color:#159b70;font-weight:600}
+.delivery-challan-grand-amount span,.delivery-challan-grand-amount strong{font-size:12px;color:inherit;font-weight:600}
 @media(max-width:700px){.delivery-filter-totals{grid-template-columns:1fr}.delivery-filter-total-card{padding:10px 12px}.delivery-filter-total-card strong{font-size:16px}} 
 @media(max-width:700px){.delivery-list-search{flex-wrap:wrap}.delivery-list-search .input{flex:1 1 100%}.delivery-challan-list-table{min-width:760px}}
 .action{position:relative}.delivery-challan-status-cancelled{background:#fee2e2;color:#b91c1c;border:1px solid #fecaca}.row-menu{position:absolute;right:0;top:38px;display:none;background:#fff;border:1px solid #d8dee8;box-shadow:0 8px 20px rgba(0,0,0,.12);z-index:20;min-width:150px}.row-menu.show{display:block}.row-menu a{display:block;padding:9px 12px;white-space:nowrap}.row-menu a:hover{background:#f3f6fa}.row-menu form{margin:0}.row-menu form button{display:block;width:100%;border:0;background:#fff;text-align:left;padding:9px 12px;font:inherit;color:#dc2626;cursor:pointer}.row-menu form button:hover{background:#fef2f2}</style>
