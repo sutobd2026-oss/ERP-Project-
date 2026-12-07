@@ -118,6 +118,7 @@ if($route==='payment-in'){
         $editPaySt=$pdo->prepare('SELECT * FROM payment_lines WHERE transaction_id=? ORDER BY id');$editPaySt->execute([$editId]);$editPayments=$editPaySt->fetchAll(PDO::FETCH_ASSOC);
     }
     $paymentBalanceDefaults=payment_method_current_balances_v252($cid,$bankRows,(int)($editTx['id']??0));
+    $editPartyBalance=$editTx?party_current_balance_v253($cid,(int)$editTx['party_id'],(int)$editTx['id']):0.0;
     $showNewPayment=isset($_GET['new']) || (bool)$editTx;
     page_start('Payment In');
     if(isset($_GET['view'])){
@@ -135,8 +136,11 @@ if($route==='payment-in'){
       <?php endforeach; ?>
     </div><button type="button" class="btn" onclick="addPayment()">+ Add Payment</button>
     <section class="payment-balance-summary-v253" id="paymentBalanceSummary" aria-live="polite">
-      <div class="payment-balance-summary-heading">BALANCE AFTER RECEIPT</div>
-      <div class="payment-balance-summary-items"><span>Enter an amount to calculate the balance.</span></div>
+      <div class="payment-balance-summary-heading">CASH / BANK BALANCE AFTER RECEIPT</div>
+      <div class="payment-party-balance-v253" id="paymentPartyBalanceSummary" aria-live="polite">
+        <span>Party balance after receipt</span><strong>Choose a party to calculate.</strong>
+      </div>
+      <div class="payment-balance-summary-items"><span>Cash/Bank balance preview.</span></div>
     </section></div><div class="grid2" style="margin-top:12px"><div class="form-group"><label>Notes</label><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($editTx['notes']??''))?></textarea></div><div class="metric-card"><div class="label">Total Received</div><div class="value" id="receivedPreview">৳0.00</div></div></div><div class="form-footer" style="margin:0 -16px -16px"><a class="btn" href="<?=e(url('payment-in'))?>">Cancel</a><button class="btn primary"><?=$editTx?'Update Payment-In':'Save Payment-In'?></button></div></form></div>
     <?php endif; ?>
     <?php if(!$showNewPayment): ?>
@@ -163,6 +167,10 @@ if($route==='payment-in'){
     <style>
       .payment-current-balance-v252{display:block!important;grid-column:1/-1!important;width:100%;box-sizing:border-box;padding:5px 8px;border-radius:5px;background:#f8fafc;font-size:12px!important;color:#64748b;line-height:1.35}
       .payment-balance-summary-v253{margin-top:12px;padding:12px 14px;border:1px solid #dce6ef;border-left:4px solid #16a36a;border-radius:7px;background:#f7fafc}
+      .payment-party-balance-v253{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 9px;padding:10px 11px;border:1px solid #d6e7dc;border-radius:6px;background:#fff}
+      .payment-party-balance-v253 span{font-size:12px;color:#526174;font-weight:600}
+      .payment-party-balance-v253 strong{font-size:15px;color:#14845f;white-space:nowrap}
+      .payment-party-balance-v253 strong.is-negative{color:#b4232f}
       .payment-balance-summary-heading{font-size:11px;font-weight:800;letter-spacing:.45px;color:#526174;margin-bottom:8px}
       .payment-balance-summary-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
       .payment-balance-summary-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;background:#fff;border:1px solid #e7edf3;border-radius:5px;font-size:12px}
@@ -177,13 +185,28 @@ if($route==='payment-in'){
     </style>
     <script>
     document.addEventListener('DOMContentLoaded',()=>{const search=document.getElementById('paymentInSearch'),tbody=document.getElementById('paymentInTableBody'),noMatch=document.getElementById('paymentInNoSearchResults');if(search&&tbody){search.addEventListener('input',()=>{const q=search.value.trim().toLocaleLowerCase();const rows=[...tbody.querySelectorAll('tr[data-payment-in-row]')];let shown=0;rows.forEach(row=>{const match=row.textContent.toLocaleLowerCase().includes(q);row.hidden=!match;if(match)shown++;});if(noMatch)noMatch.hidden=shown>0||rows.length===0;});}
-    const party=document.getElementById('paymentParty'),due=document.getElementById('currentDue'),note=document.getElementById('partyDue');function upd(){const d=parseFloat(party?.dataset.due||0);const roles=(party?.dataset.roles||'').split(',').map(x=>x.trim());const special=roles.includes('investor')||roles.includes('lender')||roles.includes('other');if(due)due.textContent='৳'+d.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});if(note)note.textContent=party?.value?(special?'Payment In is available for this party; amount is not limited by customer due.':'Outstanding due: '+(due?.textContent||'৳0.00')):'Select a party to see outstanding due.';}party?.addEventListener('change',upd);document.addEventListener('party-selected',upd);function sum(){
+    const party=document.getElementById('partyPartyId'),due=document.getElementById('currentDue'),note=document.getElementById('partyDue');function upd(){const d=parseFloat(party?.dataset.due||0);const roles=(party?.dataset.roles||'').split(',').map(x=>x.trim());const special=roles.includes('investor')||roles.includes('lender')||roles.includes('other');if(due)due.textContent='৳'+d.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});if(note)note.textContent=party?.value?(special?'Payment In is available for this party; amount is not limited by customer due.':'Outstanding due: '+(due?.textContent||'৳0.00')):'Select a party to see outstanding due.';}party?.addEventListener('change',()=>{upd();refreshPartyBalance();});document.addEventListener('party-selected',()=>{upd();refreshPartyBalance();});function sum(){
       let total=0;
       document.querySelectorAll('#paymentRows input[name="pay_amount[]"]').forEach(input=>total+=Math.max(0,parseFloat(input.value||0)||0));
       const target=document.getElementById('receivedPreview');
       if(target)target.textContent='৳'+total.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+      refreshPartyBalance();
     }
     const baseBalances=<?=json_encode($paymentBalanceDefaults,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>||{};
+    const defaultPartyBalance=<?=json_encode($editPartyBalance)?>;
+    function refreshPartyBalance(){
+      const output=document.querySelector('#paymentPartyBalanceSummary strong');
+      const partyInput=document.getElementById('partyPartyId');
+      if(!output)return;
+      if(!partyInput?.value){output.textContent='Choose a party to calculate.';output.classList.remove('is-negative');return;}
+      const stored=partyInput.dataset.balance;
+      const base=stored!==undefined&&stored!==''?Number(stored):Number(defaultPartyBalance||0);
+      let total=0;document.querySelectorAll('#paymentRows input[name="pay_amount[]"]').forEach(input=>total+=Math.max(0,parseFloat(input.value||0)||0));
+      const after=base-total;
+      output.textContent='৳'+Math.abs(after).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+      output.classList.toggle('is-negative',after<0);
+    }
+
     function refreshPaymentBalances(){
       const running=Object.assign({},baseBalances),labels={};
       document.querySelectorAll('#paymentRows .payment-line').forEach(row=>{
@@ -223,7 +246,7 @@ if($route==='payment-in'){
       if(event.target.matches('select[name="pay_method[]"]'))refreshPaymentBalances();
     });
     if(paymentRowsWrap&&window.MutationObserver)new MutationObserver(refreshPaymentBalances).observe(paymentRowsWrap,{childList:true});
-    upd();sum();refreshPaymentBalances();});
+    upd();sum();refreshPaymentBalances();refreshPartyBalance();});
     </script><?php page_end();exit;
 }
 
@@ -269,67 +292,20 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
         } catch(Throwable $ignored) {}
     }
 
-    // Calculate the balance for each account touched by this receipt/payment,
-    // including this transaction and excluding any transactions posted later.
+    // Party balance after this transaction, using the same formula shown on /parties.
+    // This is intentionally separate from the company's Cash/Bank balance.
     $paymentBalanceRows=[];
     try {
-        $txnId=(int)($tx['id']??0);
-        $txnTs=strtotime((string)($tx['txn_date']??''));
-        if($txnId>0 && $txnTs!==false) {
-            $cutoff=date('Y-m-d H:i:s',$txnTs);
-            $cutoffDate=date('Y-m-d',$txnTs);
-            $cashOpeningSt=db()->prepare('SELECT COALESCE((SELECT opening_balance FROM cash_accounts WHERE company_id=? AND active=1 LIMIT 1),0)');
-            $cashOpeningSt->execute([$companyId]);
-            $cashOpening=(float)$cashOpeningSt->fetchColumn();
-
-            $balanceForAccount=function(string $accountCondition,array $accountArgs,float $opening=0.0) use($companyId,$txnId,$cutoff,$cutoffDate): float {
-                $sql='SELECT COALESCE(SUM(le.debit-le.credit),0)
-                    FROM ledger_entries le
-                    LEFT JOIN transactions bt ON bt.id=le.transaction_id AND bt.company_id=le.company_id
-                    WHERE le.company_id=? AND '.$accountCondition.'
-                      AND (
-                        (le.transaction_id IS NULL AND le.entry_date<=?)
-                        OR
-                        (bt.id IS NOT NULL AND bt.deleted_at IS NULL
-                         AND (bt.txn_date<? OR (bt.txn_date=? AND bt.id<=?)))
-                      )';
-                $st=db()->prepare($sql);
-                $st->execute(array_merge([$companyId],$accountArgs,[$cutoffDate,$cutoff,$cutoff,$txnId]));
-                return round($opening+(float)$st->fetchColumn(),2);
-            };
-
-            foreach($payments as $payment) {
-                $method=(string)($payment['method']??'');
-                $account=trim((string)($payment['account_name']??''));
-                if($method==='cash') {
-                    $key='cash';
-                    if(isset($paymentBalanceRows[$key]))continue;
-                    $paymentBalanceRows[$key]=[
-                        'label'=>'Cash In Hand',
-                        'balance'=>$balanceForAccount('le.account_code IN ("1000","1100")',[],$cashOpening)
-                    ];
-                } elseif($method==='cheque') {
-                    $key='cheque';
-                    if(isset($paymentBalanceRows[$key]))continue;
-                    $paymentBalanceRows[$key]=[
-                        'label'=>'Cheque / Clearing',
-                        'balance'=>$balanceForAccount('le.account_code="1020"',[])
-                    ];
-                } elseif($method==='bank' && $account!=='') {
-                    $key='bank:'.$account;
-                    if(isset($paymentBalanceRows[$key]))continue;
-                    $bankOpeningSt=db()->prepare('SELECT COALESCE(opening_balance,0) FROM bank_accounts WHERE company_id=? AND name=? ORDER BY active DESC,id DESC LIMIT 1');
-                    $bankOpeningSt->execute([$companyId,$account]);
-                    $bankOpening=(float)$bankOpeningSt->fetchColumn();
-                    $paymentBalanceRows[$key]=[
-                        'label'=>'Bank - '.$account,
-                        'balance'=>$balanceForAccount('le.account_code="1010" AND le.account_name=?', ['Bank - '.$account],$bankOpening)
-                    ];
-                }
-            }
+        $partyId=(int)($tx['party_id']??0);
+        $transactionId=(int)($tx['id']??0);
+        if($partyId>0 && $transactionId>0) {
+            $paymentBalanceRows[]=[
+                'label'=>$partyName,
+                'balance'=>party_balance_after_transaction_v253($companyId,$partyId,$transactionId)
+            ];
         }
     } catch(Throwable $balanceError) {
-        error_log('Payment document balance display failed: '.$balanceError->getMessage());
+        error_log('Payment document party balance display failed: '.$balanceError->getMessage());
         $paymentBalanceRows=[];
     }
     ?>
@@ -480,7 +456,7 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
         <?php if($paymentBalanceRows): ?>
           <h2 class="payment-doc-section-title"><?=e($isIn?'BALANCE AFTER RECEIPT':'BALANCE AFTER PAYMENT')?></h2>
           <table class="payment-doc-table payment-doc-balance-table">
-            <thead><tr><th>ACCOUNT</th><th class="amount">BALANCE AFTER THIS TRANSACTION</th></tr></thead>
+            <thead><tr><th>PARTY</th><th class="amount">PARTY BALANCE AFTER THIS TRANSACTION</th></tr></thead>
             <tbody>
               <?php foreach($paymentBalanceRows as $balanceRow): ?>
                 <tr><td><?=e($balanceRow['label'])?></td><td class="amount"><?=e(money((float)$balanceRow['balance']))?></td></tr>
@@ -1141,6 +1117,7 @@ if($route==='payment-out'){
         };
     }
     $paymentBalanceDefaults=payment_method_current_balances_v252($cid,$bankRows,(int)($editTx['id']??0));
+    $editPartyBalance=$editTx?party_current_balance_v253($cid,(int)$editTx['party_id'],(int)$editTx['id']):0.0;
     $showNewPayment=isset($_GET['new']) || (bool)$editTx;
     page_start('Payment Out');
     if(isset($_GET['view'])){
@@ -1166,8 +1143,11 @@ if($route==='payment-out'){
     <div class="payment-box"><div class="panel-head"><h2>Payment Methods</h2><span class="subtle">Split one payment across multiple methods</span></div><div id="paymentRows"><?php $renderOutPaymentRows=$editPayments?:[null]; foreach($renderOutPaymentRows as $payRow): $payMethod=(string)($payRow['method']??'cash'); ?>
       <div class="payment-line"><select name="pay_method[]" onchange="togglePaymentFields(this)"><?=payment_select_options($bankRows,$payMethod,(string)($payRow['account_name']??''))?></select><input type="date" name="pay_cheque_date[]" class="pay-cheque-date" value="<?=e((string)($payRow['cheque_date']??''))?>" <?=$payMethod==='cheque'?'':'style="display:none"'?>><input name="pay_ref[]" placeholder="Reference / Cheque No." value="<?=e((string)($payRow['reference_no']??''))?>"><input type="number" min="0" step="0.01" name="pay_amount[]" value="<?=e((string)($payRow['amount']??'0'))?>" placeholder="Amount"><div class="payment-current-balance-v252" aria-live="polite" style="grid-column:1/-1;font-size:12px;color:#64748b;margin-top:-3px;">Balance after this payment: —</div></div><?php endforeach; ?></div><button type="button" class="btn" onclick="addPayment()">+ Add Payment</button>
     <section class="payment-balance-summary-v253" id="paymentBalanceSummary" aria-live="polite">
-      <div class="payment-balance-summary-heading">BALANCE AFTER PAYMENT</div>
-      <div class="payment-balance-summary-items"><span>Enter an amount to calculate the balance.</span></div>
+      <div class="payment-balance-summary-heading">CASH / BANK BALANCE AFTER PAYMENT</div>
+      <div class="payment-party-balance-v253" id="paymentPartyBalanceSummary" aria-live="polite">
+        <span>Party balance after payment</span><strong>Choose a party to calculate.</strong>
+      </div>
+      <div class="payment-balance-summary-items"><span>Cash/Bank balance preview.</span></div>
     </section></div><div class="grid2" style="margin-top:12px"><div class="form-group"><label>Notes</label><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($editTx['notes']??''))?></textarea></div><div class="metric-card"><div class="label">Total Paid</div><div class="value" id="receivedPreview">৳0.00</div></div></div><div class="form-footer" style="margin:0 -16px -16px"><a class="btn" href="<?=e(url('payment-out'))?>">Cancel</a><button class="btn primary"><?=$editTx?'Update Payment-Out':'Save Payment-Out'?></button></div></form></div>
     <?php endif; ?>
     <?php if(!$showNewPayment): ?>
@@ -1194,6 +1174,10 @@ if($route==='payment-out'){
     <style>
       .payment-current-balance-v252{display:block!important;grid-column:1/-1!important;width:100%;box-sizing:border-box;padding:5px 8px;border-radius:5px;background:#f8fafc;font-size:12px!important;color:#64748b;line-height:1.35}
       .payment-balance-summary-v253{margin-top:12px;padding:12px 14px;border:1px solid #dce6ef;border-left:4px solid #16a36a;border-radius:7px;background:#f7fafc}
+      .payment-party-balance-v253{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 9px;padding:10px 11px;border:1px solid #d6e7dc;border-radius:6px;background:#fff}
+      .payment-party-balance-v253 span{font-size:12px;color:#526174;font-weight:600}
+      .payment-party-balance-v253 strong{font-size:15px;color:#14845f;white-space:nowrap}
+      .payment-party-balance-v253 strong.is-negative{color:#b4232f}
       .payment-balance-summary-heading{font-size:11px;font-weight:800;letter-spacing:.45px;color:#526174;margin-bottom:8px}
       .payment-balance-summary-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
       .payment-balance-summary-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;background:#fff;border:1px solid #e7edf3;border-radius:5px;font-size:12px}
@@ -1208,13 +1192,28 @@ if($route==='payment-out'){
     </style>
     <script>
     document.addEventListener('DOMContentLoaded',()=>{const search=document.getElementById('paymentOutSearch'),tbody=document.getElementById('paymentOutTableBody'),noMatch=document.getElementById('paymentOutNoSearchResults');if(search&&tbody){search.addEventListener('input',()=>{const q=search.value.trim().toLocaleLowerCase();const rows=[...tbody.querySelectorAll('tr[data-payment-out-row]')];let shown=0;rows.forEach(row=>{const match=row.textContent.toLocaleLowerCase().includes(q);row.hidden=!match;if(match)shown++;});if(noMatch)noMatch.hidden=shown>0||rows.length===0;});}
-    const party=document.getElementById('paymentParty'),purpose=document.getElementById('paymentPurpose'),due=document.getElementById('currentDue'),note=document.getElementById('partyDue');const options={supplier:'supplier_payment',lender:'loan_repayment',investor:'investor_payout',borrower:'loan_disbursement',customer:'customer_refund',employee:'employee_payment',other:'other_payment'};const labels={supplier:'Supplier Payment',lender:'Loan Repayment',investor:'Investor Payout',borrower:'Loan Disbursement',customer:'Customer Refund',employee:'Employee Payment',other:'Other Payment'};function upd(){const d=parseFloat(party?.dataset.due||0);const roles=(party?.dataset.roles||'').split(',').map(x=>x.trim()).filter(Boolean);if(purpose){let current=purpose.value;[...purpose.options].forEach(o=>{if(!o.value){o.hidden=false;o.disabled=false;return;}const key=Object.keys(options).find(k=>options[k]===o.value);const ok=!!key&&roles.includes(key);o.hidden=!ok;o.disabled=!ok;});if(!current||!roles.includes(Object.keys(options).find(k=>options[k]===current)??'')){const first=[...purpose.options].find(o=>o.value&&!o.disabled);purpose.value=first?.value||'';}}if(due)due.textContent='৳'+d.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});if(note){if(!party?.value){note.textContent='Select a party to choose the payment purpose.';}else if(purpose?.value==='supplier_payment'&&roles.includes('supplier')){note.textContent='Supplier outstanding due: '+(due?.textContent||'৳0.00');}else{note.textContent='No automatic due limit for this payment purpose.';}}}party?.addEventListener('change',upd);document.addEventListener('party-selected',upd);purpose?.addEventListener('change',upd);function sum(){
+    const party=document.getElementById('paymentParty'),purpose=document.getElementById('paymentPurpose'),due=document.getElementById('currentDue'),note=document.getElementById('partyDue');const options={supplier:'supplier_payment',lender:'loan_repayment',investor:'investor_payout',borrower:'loan_disbursement',customer:'customer_refund',employee:'employee_payment',other:'other_payment'};const labels={supplier:'Supplier Payment',lender:'Loan Repayment',investor:'Investor Payout',borrower:'Loan Disbursement',customer:'Customer Refund',employee:'Employee Payment',other:'Other Payment'};function upd(){const d=parseFloat(party?.dataset.due||0);const roles=(party?.dataset.roles||'').split(',').map(x=>x.trim()).filter(Boolean);if(purpose){let current=purpose.value;[...purpose.options].forEach(o=>{if(!o.value){o.hidden=false;o.disabled=false;return;}const key=Object.keys(options).find(k=>options[k]===o.value);const ok=!!key&&roles.includes(key);o.hidden=!ok;o.disabled=!ok;});if(!current||!roles.includes(Object.keys(options).find(k=>options[k]===current)??'')){const first=[...purpose.options].find(o=>o.value&&!o.disabled);purpose.value=first?.value||'';}}if(due)due.textContent='৳'+d.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});if(note){if(!party?.value){note.textContent='Select a party to choose the payment purpose.';}else if(purpose?.value==='supplier_payment'&&roles.includes('supplier')){note.textContent='Supplier outstanding due: '+(due?.textContent||'৳0.00');}else{note.textContent='No automatic due limit for this payment purpose.';}}}party?.addEventListener('change',()=>{upd();refreshPartyBalance();});document.addEventListener('party-selected',()=>{upd();refreshPartyBalance();});purpose?.addEventListener('change',upd);function sum(){
       let total=0;
       document.querySelectorAll('#paymentRows input[name="pay_amount[]"]').forEach(input=>total+=Math.max(0,parseFloat(input.value||0)||0));
       const target=document.getElementById('receivedPreview');
       if(target)target.textContent='৳'+total.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+      refreshPartyBalance();
     }
     const baseBalances=<?=json_encode($paymentBalanceDefaults,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>||{};
+    const defaultPartyBalance=<?=json_encode($editPartyBalance)?>;
+    function refreshPartyBalance(){
+      const output=document.querySelector('#paymentPartyBalanceSummary strong');
+      const partyInput=document.getElementById('paymentParty');
+      if(!output)return;
+      if(!partyInput?.value){output.textContent='Choose a party to calculate.';output.classList.remove('is-negative');return;}
+      const stored=partyInput.dataset.balance;
+      const base=stored!==undefined&&stored!==''?Number(stored):Number(defaultPartyBalance||0);
+      let total=0;document.querySelectorAll('#paymentRows input[name="pay_amount[]"]').forEach(input=>total+=Math.max(0,parseFloat(input.value||0)||0));
+      const after=base+total;
+      output.textContent='৳'+Math.abs(after).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+      output.classList.toggle('is-negative',after<0);
+    }
+
     function refreshPaymentBalances(){
       const running=Object.assign({},baseBalances),labels={};
       document.querySelectorAll('#paymentRows .payment-line').forEach(row=>{
@@ -1254,7 +1253,7 @@ if($route==='payment-out'){
       if(event.target.matches('select[name="pay_method[]"]'))refreshPaymentBalances();
     });
     if(paymentRowsWrap&&window.MutationObserver)new MutationObserver(refreshPaymentBalances).observe(paymentRowsWrap,{childList:true});
-    upd();sum();refreshPaymentBalances();});</script><?php page_end();exit;
+    upd();sum();refreshPaymentBalances();refreshPartyBalance();});</script><?php page_end();exit;
 }
 
 
