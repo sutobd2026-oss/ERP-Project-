@@ -259,7 +259,7 @@ function delivery_challans_list(): void {
         </div>
         <div class="delivery-filter-field delivery-filter-search-field">
           <label class="delivery-filter-label" for="deliveryChallanSearch">SEARCH</label>
-          <input class="input" id="deliveryChallanSearch" name="q" value="<?=e($q)?>" placeholder="Challan, party or phone">
+          <input class="input" id="deliveryChallanSearch" name="q" value="<?=e($q)?>" placeholder="type here">
         </div>
         <div class="delivery-filter-actions">
           <button class="btn primary" type="submit">Apply Filter</button>
@@ -347,7 +347,7 @@ function delivery_challans_list(): void {
 .delivery-challan-party-cell strong{display:block;font-size:13px;font-weight:500;color:#253247}
 .delivery-challan-party-cell small{display:block;font-size:11px;color:#64748b;margin-top:4px;white-space:nowrap}
 .delivery-challan-number-cell strong{display:block;font-size:13px;font-weight:600;color:#253247;white-space:nowrap}
-.delivery-challan-number-cell small{font-size:11px;color:#64748b;margin-top:4px;white-space:nowrap}
+.delivery-challan-number-cell small{font-size:12px;color:#64748b;margin-top:4px;white-space:nowrap}
 .delivery-challan-status-cell .status{display:inline-flex}
 .delivery-challan-status-cell small{font-size:11px;color:#64748b;margin-top:5px;white-space:nowrap}
 .delivery-filter-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 14px}
