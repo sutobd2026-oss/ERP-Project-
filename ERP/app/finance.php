@@ -80,6 +80,64 @@ function bank_balance(int $cid,int $bankId): float {
  *
  * Keys match payment_select_options(): cash, cheque, and bank|{bank_id}.
  */
+
+/**
+ * Match the Parties page balance formula:
+ * opening balance + Sale due - Payment-In + Purchase payable reversal + Payment-Out.
+ * Excluding an edited payment prevents its old amount from being counted twice.
+ */
+function party_current_balance_v253(int $cid,int $partyId,int $excludeTransactionId=0): float {
+    if($cid<=0 || $partyId<=0)return 0.0;
+    $sql='SELECT p.opening_balance + COALESCE(SUM(
+        CASE
+          WHEN t.txn_type="sale" THEN t.due
+          WHEN t.txn_type="payment_in" THEN -t.total
+          WHEN t.txn_type="purchase" THEN -t.due
+          WHEN t.txn_type="payment_out" THEN t.total
+          ELSE 0
+        END
+    ),0)
+    FROM parties p
+    LEFT JOIN transactions t
+      ON t.company_id=p.company_id AND t.party_id=p.id AND t.deleted_at IS NULL';
+    $args=[];
+    if($excludeTransactionId>0){
+        $sql.=' AND t.id<>?';
+        $args[]=$excludeTransactionId;
+    }
+    $sql.=' WHERE p.id=? AND p.company_id=? AND p.deleted_at IS NULL GROUP BY p.id,p.opening_balance';
+    $args[]=$partyId;$args[]=$cid;
+    $st=db()->prepare($sql);$st->execute($args);
+    return (float)($st->fetchColumn()?:0);
+}
+
+/** Party balance immediately after a specific Payment-In/Out transaction. */
+function party_balance_after_transaction_v253(int $cid,int $partyId,int $transactionId): float {
+    if($cid<=0 || $partyId<=0 || $transactionId<=0)return 0.0;
+    $txSt=db()->prepare('SELECT txn_date FROM transactions WHERE id=? AND company_id=? AND party_id=? LIMIT 1');
+    $txSt->execute([$transactionId,$cid,$partyId]);
+    $txDate=$txSt->fetchColumn();
+    if(!$txDate)return party_current_balance_v253($cid,$partyId);
+
+    $sql='SELECT p.opening_balance + COALESCE(SUM(
+        CASE
+          WHEN t.txn_type="sale" THEN t.due
+          WHEN t.txn_type="payment_in" THEN -t.total
+          WHEN t.txn_type="purchase" THEN -t.due
+          WHEN t.txn_type="payment_out" THEN t.total
+          ELSE 0
+        END
+    ),0)
+    FROM parties p
+    LEFT JOIN transactions t
+      ON t.company_id=p.company_id AND t.party_id=p.id AND t.deleted_at IS NULL
+     AND (t.txn_date<? OR (t.txn_date=? AND t.id<=?))
+    WHERE p.id=? AND p.company_id=? AND p.deleted_at IS NULL
+    GROUP BY p.id,p.opening_balance';
+    $st=db()->prepare($sql);$st->execute([$txDate,$txDate,$transactionId,$partyId,$cid]);
+    return (float)($st->fetchColumn()?:0);
+}
+
 function payment_method_current_balances_v252(int $cid,array $bankRows=[],int $excludeTransactionId=0): array {
     $balances=[
         'cash'=>company_cash_balance($cid),
