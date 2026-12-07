@@ -66,7 +66,7 @@ if($route==='party-search-api'){
     try{
       // Keep the core party search query simple/reliable. Review/note metadata
       // is enriched afterward so a missing optional table cannot break search.
-      $sql='SELECT p.id,p.name,p.phone,p.email,
+      $sql='SELECT p.id,p.name,p.phone,p.email,p.opening_balance,
         COALESCE((SELECT GROUP_CONCAT(pr.role ORDER BY pr.role SEPARATOR ",") FROM party_roles pr WHERE pr.party_id=p.id),"") roles,
         COALESCE((SELECT SUM(CASE WHEN t.txn_type="sale" THEN t.due WHEN t.txn_type="payment_in" THEN -t.total WHEN t.txn_type="purchase" THEN -t.due WHEN t.txn_type="payment_out" THEN t.total ELSE 0 END) FROM transactions t WHERE t.company_id=p.company_id AND t.party_id=p.id AND t.deleted_at IS NULL),0) outstanding
         FROM parties p WHERE p.company_id=? AND p.deleted_at IS NULL
@@ -77,6 +77,7 @@ if($route==='party-search-api'){
       $st=db()->prepare($sql);$st->execute($params);$items=$st->fetchAll(PDO::FETCH_ASSOC);
 
       foreach($items as &$it){
+        $it['current_balance']=(float)($it['opening_balance']??0)+(float)($it['outstanding']??0);
         $it['latest_note']='';
         $it['latest_review_rating']=null;
         $it['latest_review_comment']='';
