@@ -194,13 +194,15 @@ if($route==='payment-in'){
     }
     const baseBalances=<?=json_encode($paymentBalanceDefaults,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>||{};
     const defaultPartyBalance=<?=json_encode($editPartyBalance)?>;
+    const defaultPartyId=<?=json_encode((int)($editTx['party_id']??0))?>;
     function refreshPartyBalance(){
       const output=document.querySelector('#paymentPartyBalanceSummary strong');
       const partyInput=document.getElementById('partyPartyId');
       if(!output)return;
       if(!partyInput?.value){output.textContent='Choose a party to calculate.';output.classList.remove('is-negative');return;}
       const stored=partyInput.dataset.balance;
-      const base=stored!==undefined&&stored!==''?Number(stored):Number(defaultPartyBalance||0);
+      const isOriginalEditParty=defaultPartyId>0&&String(partyInput.value)===String(defaultPartyId);
+      const base=isOriginalEditParty?Number(defaultPartyBalance||0):(stored!==undefined&&stored!==''?Number(stored):Number(defaultPartyBalance||0));
       let total=0;document.querySelectorAll('#paymentRows input[name="pay_amount[]"]').forEach(input=>total+=Math.max(0,parseFloat(input.value||0)||0));
       const after=base-total;
       output.textContent='৳'+Math.abs(after).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -1201,13 +1203,15 @@ if($route==='payment-out'){
     }
     const baseBalances=<?=json_encode($paymentBalanceDefaults,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>||{};
     const defaultPartyBalance=<?=json_encode($editPartyBalance)?>;
+    const defaultPartyId=<?=json_encode((int)($editTx['party_id']??0))?>;
     function refreshPartyBalance(){
       const output=document.querySelector('#paymentPartyBalanceSummary strong');
       const partyInput=document.getElementById('paymentParty');
       if(!output)return;
       if(!partyInput?.value){output.textContent='Choose a party to calculate.';output.classList.remove('is-negative');return;}
       const stored=partyInput.dataset.balance;
-      const base=stored!==undefined&&stored!==''?Number(stored):Number(defaultPartyBalance||0);
+      const isOriginalEditParty=defaultPartyId>0&&String(partyInput.value)===String(defaultPartyId);
+      const base=isOriginalEditParty?Number(defaultPartyBalance||0):(stored!==undefined&&stored!==''?Number(stored):Number(defaultPartyBalance||0));
       let total=0;document.querySelectorAll('#paymentRows input[name="pay_amount[]"]').forEach(input=>total+=Math.max(0,parseFloat(input.value||0)||0));
       const after=base+total;
       output.textContent='৳'+Math.abs(after).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
