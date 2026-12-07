@@ -52,12 +52,9 @@ if($route==='payment-in'){
             $editId=(int)($_POST['transaction_id']??0);
             $existingTx=null;
             if($editId>0){
-                $st=$pdo->prepare('SELECT t.* FROM transactions t WHERE t.id=? AND t.company_id=? AND t.txn_type="delivery_challan" AND t.deleted_at IS NULL LIMIT 1');
+                $st=$pdo->prepare('SELECT t.* FROM transactions t WHERE t.id=? AND t.company_id=? AND t.txn_type="payment_in" AND t.deleted_at IS NULL LIMIT 1');
                 $st->execute([$editId,$cid]); $existingTx=$st->fetch();
-                if(!$existingTx) throw new RuntimeException('Delivery Challan not found.');
-                $lk=$pdo->prepare('SELECT tl.to_transaction_id FROM transaction_links tl WHERE tl.company_id=? AND tl.from_transaction_id=? AND tl.relation_type="challan_to_sale" LIMIT 1');
-                $lk->execute([$cid,$editId]);
-                if($lk->fetchColumn()) throw new RuntimeException('Converted Delivery Challan cannot be edited.');
+                if(!$existingTx) throw new RuntimeException('Payment-In transaction not found or it has been moved to Recycle Bin.');
             }
             $party=(int)($_POST['party_id']??0);
             if($party<=0)throw new RuntimeException('Party is required.');
@@ -69,13 +66,25 @@ if($route==='payment-in'){
             $rows=[];$received=0;
             foreach($methods as $i=>$rawMethod){$a=max(0,(float)($amounts[$i]??0));if($a<=0)continue;[$m,$acct]=normalize_payment_method($pdo,$cid,(string)$rawMethod,trim($accounts[$i]??''));$ref=trim($refs[$i]??'');$cd=$cheqDates[$i]??null;if($m==='cheque'&&$ref==='')throw new RuntimeException('Cheque number is required.');$rows[]=[$m,$acct?:null,$ref?:null,$cd?:null,$a];$received+=$a;}
             if($received<=0)throw new RuntimeException('Enter received amount.');
-            $st=db()->prepare('SELECT COALESCE(SUM(CASE WHEN txn_type="sale" THEN due WHEN txn_type="payment_in" THEN -total ELSE 0 END),0) FROM transactions WHERE company_id=? AND party_id=? AND deleted_at IS NULL');$st->execute([$cid,$party]);$outstanding=max(0,(float)$st->fetchColumn());
+            $outstandingSql='SELECT COALESCE(SUM(CASE WHEN txn_type="sale" THEN due WHEN txn_type="payment_in" THEN -total ELSE 0 END),0) FROM transactions WHERE company_id=? AND party_id=? AND deleted_at IS NULL';
+            $outstandingArgs=[$cid,$party];
+            if($editId>0){$outstandingSql.=' AND id<>?';$outstandingArgs[]=$editId;}
+            $st=$pdo->prepare($outstandingSql);$st->execute($outstandingArgs);$outstanding=max(0,(float)$st->fetchColumn());
             $isDueBasedParty=in_array('customer',$partyRoles,true) && !in_array('investor',$partyRoles,true) && !in_array('lender',$partyRoles,true);
             if($isDueBasedParty && $received>$outstanding+0.01)throw new RuntimeException('Received amount cannot be greater than the customer outstanding due ('.money($outstanding).').');
-            $date=transaction_datetime($_POST['txn_date']??null);$doc=trim($_POST['document_no']??'');$pdo=db();$pdo->beginTransaction();
-            if($doc==='')$doc=next_document_in_transaction($pdo,$cid,'payment_in','PI-');
-            $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,total,paid,due,currency_code,status,notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$cid,$party,'payment_in',$doc,$date,null,$received,$received,$received,0,$u['currency_code'],'final',trim($_POST['notes']??''),$u['id']]);
-            $tid=(int)$pdo->lastInsertId();
+            $date=transaction_datetime($_POST['txn_date']??null);$doc=trim((string)($_POST['document_no']??''));$pdo->beginTransaction();
+            if($editId>0){
+                if($doc==='')$doc=(string)$existingTx['document_no'];
+                $tid=$editId;
+                $pdo->prepare('UPDATE transactions SET party_id=?,document_no=?,txn_date=?,due_date=NULL,subtotal=?,total=?,paid=?,due=0,status="final",notes=? WHERE id=? AND company_id=? AND txn_type="payment_in" AND deleted_at IS NULL')
+                    ->execute([$party,$doc,$date,$received,$received,$received,trim((string)($_POST['notes']??'')),$tid,$cid]);
+                $pdo->prepare('DELETE FROM payment_lines WHERE transaction_id=?')->execute([$tid]);
+                $pdo->prepare('DELETE FROM ledger_entries WHERE transaction_id=? AND company_id=?')->execute([$tid,$cid]);
+            }else{
+                if($doc==='')$doc=next_document_in_transaction($pdo,$cid,'payment_in','PI-');
+                $pdo->prepare('INSERT INTO transactions(company_id,party_id,txn_type,document_no,txn_date,due_date,subtotal,total,paid,due,currency_code,status,notes,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute([$cid,$party,'payment_in',$doc,$date,null,$received,$received,$received,0,$u['currency_code'],'final',trim((string)($_POST['notes']??'')),$u['id']]);
+                $tid=(int)$pdo->lastInsertId();
+            }
             $pl=$pdo->prepare('INSERT INTO payment_lines(transaction_id,method,account_name,reference_no,cheque_date,amount,status) VALUES(?,?,?,?,?,?,?)');
             $ledger=[];
             foreach($rows as [$m,$acct,$ref,$cd,$a]){
@@ -91,14 +100,24 @@ if($route==='payment-in'){
                 $ledger[]=['1200','Accounts Receivable',0,$received,$doc];
             }
             post_ledger($pdo,$cid,$tid,$date,$ledger);
-            audit('create','transaction',$tid,['type'=>'payment_in','document'=>$doc,'total'=>$received,'party_id'=>$party]);
-            $pdo->commit();flash('success','Payment-In '.$doc.' saved successfully.');redirect('payment-in?view='.$tid);
+            audit($editId>0?'update':'create','transaction',$tid,['type'=>'payment_in','document'=>$doc,'total'=>$received,'party_id'=>$party,'edited'=>$editId>0]);
+            $pdo->commit();
+            flash('success',$editId>0?'Payment-In '.$doc.' updated successfully.':'Payment-In '.$doc.' saved successfully.');
+            redirect('payment-in?view='.$tid);
         }catch(Throwable $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();flash('error',$e->getMessage());redirect('payment-in');}
     }
     $partyRows=db()->prepare('SELECT p.id,p.name,p.phone,COALESCE((SELECT GROUP_CONCAT(pr.role ORDER BY pr.role SEPARATOR ", ") FROM party_roles pr WHERE pr.party_id=p.id),"") role_list,COALESCE((SELECT SUM(CASE WHEN t.txn_type="sale" THEN t.due WHEN t.txn_type="payment_in" THEN -t.total ELSE 0 END) FROM transactions t WHERE t.company_id=? AND t.party_id=p.id AND t.deleted_at IS NULL),0) outstanding FROM parties p WHERE p.company_id=? AND EXISTS(SELECT 1 FROM party_roles pr WHERE pr.party_id=p.id AND pr.role IN ("customer","investor","lender","other")) ORDER BY p.name');
     $partyRows->execute([$cid,$cid]);$parties=$partyRows->fetchAll();
     $banks=db()->prepare('SELECT id,name,bank_name,account_number FROM bank_accounts WHERE company_id=? AND active=1 ORDER BY name');$banks->execute([$cid]);$bankRows=$banks->fetchAll();
-    $showNewPayment=isset($_GET['new']);
+    $editTx=null;$editPayments=[];
+    if(isset($_GET['edit'])){
+        $editId=(int)$_GET['edit'];
+        $editSt=$pdo->prepare('SELECT t.*,p.name party_name,p.phone party_phone FROM transactions t LEFT JOIN parties p ON p.id=t.party_id WHERE t.id=? AND t.company_id=? AND t.txn_type="payment_in" AND t.deleted_at IS NULL LIMIT 1');
+        $editSt->execute([$editId,$cid]);$editTx=$editSt->fetch(PDO::FETCH_ASSOC);
+        if(!$editTx){flash('error','Payment-In transaction not found or it has been moved to Recycle Bin.');redirect('payment-in');}
+        $editPaySt=$pdo->prepare('SELECT * FROM payment_lines WHERE transaction_id=? ORDER BY id');$editPaySt->execute([$editId]);$editPayments=$editPaySt->fetchAll(PDO::FETCH_ASSOC);
+    }
+    $showNewPayment=isset($_GET['new']) || (bool)$editTx;
     page_start('Payment In');
     if(isset($_GET['view'])){
         $tid=(int)$_GET['view'];$st=db()->prepare('SELECT t.*,p.name party_name,p.phone party_phone FROM transactions t LEFT JOIN parties p ON p.id=t.party_id WHERE t.id=? AND t.company_id=? AND t.txn_type="payment_in" LIMIT 1');$st->execute([$tid,$cid]);$tx=$st->fetch();
@@ -110,10 +129,12 @@ if($route==='payment-in'){
     $st=db()->prepare('SELECT t.*,p.name party_name FROM transactions t LEFT JOIN parties p ON p.id=t.party_id WHERE t.company_id=? AND t.txn_type="payment_in" AND t.deleted_at IS NULL ORDER BY t.id DESC LIMIT 50');$st->execute([$cid]);$rows=$st->fetchAll();
     ?>
     <?php if($showNewPayment): ?>
-    <div class="panel payment-in-entry-panel" id="newPayment"><form method="post"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><div class="entry-top"><div><?php party_search_field('Party','customer_all',0,'',''); ?><div class="subtle" id="partyDue" style="margin-top:6px">Select a party to see outstanding due.</div></div><div><div class="form-group"><label>Receipt Number</label><input name="document_no" placeholder="Auto: PI-01"></div><div class="form-group"><label>Date*</label><input type="date" name="txn_date" value="<?=date('Y-m-d')?>" required></div></div><div class="entry-right"><div class="right-card"><div class="title">CURRENT DUE</div><div class="value" id="currentDue">৳0.00</div></div></div></div>
+    <div class="panel payment-in-entry-panel" id="newPayment"><form method="post"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><?php if($editTx): ?><input type="hidden" name="transaction_id" value="<?=(int)$editTx['id']?>"><?php endif; ?><div class="entry-top"><div><?php party_search_field('Party','customer_all',(int)($editTx['party_id']??0),(string)($editTx['party_name']??''),(string)($editTx['party_phone']??'')); ?><div class="subtle" id="partyDue" style="margin-top:6px">Select a party to see outstanding due.</div></div><div><div class="form-group"><label>Receipt Number</label><input name="document_no" value="<?=e((string)($editTx['document_no']??''))?>" placeholder="Auto: PI-01"></div><div class="form-group"><label>Date*</label><input type="date" name="txn_date" value="<?=e($editTx?date('Y-m-d',strtotime((string)$editTx['txn_date'])):date('Y-m-d'))?>" required></div></div><div class="entry-right"><div class="right-card"><div class="title">CURRENT DUE</div><div class="value" id="currentDue">৳0.00</div></div></div></div>
     <div class="payment-box"><div class="panel-head"><h2>Payment Methods</h2><span class="subtle">Split one receipt across multiple methods</span></div><div id="paymentRows">
-      <div class="payment-line"><select name="pay_method[]" onchange="togglePaymentFields(this)"><?=payment_select_options($bankRows,'cash','')?></select><input type="date" name="pay_cheque_date[]" class="pay-cheque-date" style="display:none"><input name="pay_ref[]" placeholder="Reference / Cheque No."><input type="number" min="0" step="0.01" name="pay_amount[]" value="0" placeholder="Amount"></div>
-    </div><button type="button" class="btn" onclick="addPayment()">+ Add Payment</button></div><div class="grid2" style="margin-top:12px"><div class="form-group"><label>Notes</label><textarea name="notes" rows="3" placeholder="Add description"></textarea></div><div class="metric-card"><div class="label">Total Received</div><div class="value" id="receivedPreview">৳0.00</div></div></div><div class="form-footer" style="margin:0 -16px -16px"><button type="button" class="btn" onclick="window.print()">Print / Preview</button><button class="btn primary">Save Payment-In</button></div></form></div>
+      <?php $renderPaymentRows=$editPayments?:[null]; foreach($renderPaymentRows as $payRow): $payMethod=(string)($payRow['method']??'cash'); ?>
+      <div class="payment-line"><select name="pay_method[]" onchange="togglePaymentFields(this)"><?=payment_select_options($bankRows,$payMethod,(string)($payRow['account_name']??''))?></select><input type="date" name="pay_cheque_date[]" class="pay-cheque-date" value="<?=e((string)($payRow['cheque_date']??''))?>" <?=$payMethod==='cheque'?'':'style="display:none"'?>><input name="pay_ref[]" placeholder="Reference / Cheque No." value="<?=e((string)($payRow['reference_no']??''))?>"><input type="number" min="0" step="0.01" name="pay_amount[]" value="<?=e((string)($payRow['amount']??'0'))?>" placeholder="Amount"></div>
+      <?php endforeach; ?>
+    </div><button type="button" class="btn" onclick="addPayment()">+ Add Payment</button></div><div class="grid2" style="margin-top:12px"><div class="form-group"><label>Notes</label><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($editTx['notes']??''))?></textarea></div><div class="metric-card"><div class="label">Total Received</div><div class="value" id="receivedPreview">৳0.00</div></div></div><div class="form-footer" style="margin:0 -16px -16px"><a class="btn" href="<?=e(url('payment-in'))?>">Cancel</a><button class="btn primary"><?=$editTx?'Update Payment-In':'Save Payment-In'?></button></div></form></div>
     <?php endif; ?>
     <?php if(!$showNewPayment): ?>
     <div class="panel payment-in-list-panel" style="margin-top:0">
@@ -125,7 +146,7 @@ if($route==='payment-in'){
         </div>
       </div>
       <div class="table-wrap"><table><thead><tr><th>DATE</th><th>RECEIPT NO.</th><th>PARTY NAME</th><th>PAYMENT TYPE</th><th>AMOUNT</th><th>ACTION</th></tr></thead><tbody id="paymentInTableBody"><?php foreach($rows as $r):?><tr data-payment-in-row="1"><td><?=e(!empty($r['txn_date'])?date('d/m/Y',strtotime($r['txn_date'])):'—')?></td><td><?=e($r['document_no'])?></td><td><?=e($r['party_name']??'')?></td><td>Multiple / See receipt</td><td><?=money((float)$r['total'])?></td><td class="action"><div style="display:flex;align-items:center;gap:6px;justify-content:flex-end">
-          <a class="btn small-btn" href="<?=e(url('payment-in?view='.(int)$r['id']))?>">View / Edit</a>
+          <a class="btn small-btn" href="<?=e(url('payment-in?edit='.(int)$r['id']))?>">View / Edit</a>
           <details class="row-actions"><summary class="dots" aria-label="Actions">⋮</summary>
             <div class="row-menu">
               <a href="<?=e(url('payment-in?view='.(int)$r['id']))?>">Preview</a>
