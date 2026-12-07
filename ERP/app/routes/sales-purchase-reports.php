@@ -174,7 +174,12 @@ if($route==='payment-in'){
  */
 function render_payment_document_v251(array $tx,array $payments,array $u,string $direction,bool $autoPrint=false): void {
     $isIn=$direction==='in';
+    $companyId=(int)($u['company_id']??0);
+    $paper=setting('print_paper_size','A4',$companyId);
+    if(!in_array($paper,['A4','A5'],true))$paper='A4';
     $title=$isIn?'PAYMENT RECEIPT':'PAYMENT VOUCHER';
+    $listUrl=url($isIn?'payment-in':'payment-out');
+    $editUrl=url(($isIn?'payment-in':'payment-out').'?edit='.(int)($tx['id']??0));
     $amountLabel=$isIn?'AMOUNT RECEIVED':'AMOUNT PAID';
     $partyLabel=$isIn?'RECEIVED FROM':'PAID TO';
     $amount=(float)($tx['total']??0);
@@ -206,9 +211,17 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
     }
     ?>
     <style>
-      .payment-doc-preview{max-width:900px;margin:0 auto 22px}
-      .payment-doc-actions{display:flex;justify-content:flex-end;gap:8px;margin:0 0 12px}
-      .payment-doc-sheet{width:210mm;max-width:100%;min-height:255mm;margin:0 auto;padding:15mm;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 3px 18px rgba(15,23,42,.08);box-sizing:border-box;color:#202b38;font-family:Roboto,Arial,sans-serif}
+      .payment-doc-preview{max-width:100%;margin:0 auto;padding:18px 12px 92px;box-sizing:border-box;background:#f1f5f9;min-height:calc(100vh - 52px)}
+      .payment-doc-toolbar{position:fixed;left:0;right:0;bottom:0;z-index:2147483600;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 18px;background:#fff;border:1px solid #e5e7eb;border-left:0;border-right:0;border-bottom:0;box-shadow:0 -4px 18px rgba(15,23,42,.13);box-sizing:border-box}
+      .payment-doc-toolbar-left,.payment-doc-toolbar-right{display:flex;align-items:center;gap:8px;min-width:0}
+      .payment-doc-toolbar-left strong{font-size:13px;color:#1f2937;white-space:nowrap}
+      .payment-doc-default{font-size:12px;color:#64748b;white-space:nowrap}
+      .payment-doc-paper-toggle{display:flex;align-items:center;gap:4px;padding:3px;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:10px}
+      .payment-doc-paper-btn{border:0;background:transparent;border-radius:8px;padding:7px 12px;font:600 13px/1 Arial,sans-serif;color:#475569;cursor:pointer}
+      .payment-doc-paper-btn.active{background:#111827;color:#fff;box-shadow:0 1px 4px rgba(15,23,42,.18)}
+      .payment-doc-toolbar-right .btn{height:34px;white-space:nowrap}
+      .payment-doc-sheet{width:210mm;max-width:100%;min-height:297mm;margin:0 auto;padding:12mm;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 3px 18px rgba(15,23,42,.08);box-sizing:border-box;color:#202b38;font-family:Roboto,Arial,sans-serif}
+      .payment-doc-sheet.paper-a5{width:148mm;min-height:210mm;padding:9mm}
       .payment-doc-header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding-bottom:18px;border-bottom:3px solid #fcb000}
       .payment-doc-brand{display:flex;align-items:flex-start;gap:14px;min-width:0}
       .payment-doc-logo{width:66px;height:66px;object-fit:contain;flex:0 0 66px}
@@ -240,7 +253,12 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
       .payment-doc-signature{border-top:1px solid #9aa6b2;padding-top:7px;text-align:center;font-size:10px;font-weight:600;color:#526174}
       .payment-doc-footer{margin-top:34px;padding-top:10px;border-top:1px solid #e4e9ef;text-align:center;color:#98a2b0;font-size:9px}
       @media(max-width:650px){
-        .payment-doc-sheet{padding:18px 14px;min-height:0}
+        .payment-doc-toolbar{align-items:flex-start;flex-direction:column;padding:9px 12px}
+        .payment-doc-toolbar-left,.payment-doc-toolbar-right{width:100%;justify-content:flex-end;flex-wrap:wrap}
+        .payment-doc-toolbar-left{justify-content:flex-start}
+        .payment-doc-preview{padding-bottom:126px}
+        .payment-doc-sheet{padding:18px 14px;min-height:0;width:100%}
+        .payment-doc-sheet.paper-a5{width:100%;min-height:0;padding:14px}
         .payment-doc-header{gap:12px}
         .payment-doc-logo{width:48px;height:48px;flex-basis:48px}
         .payment-doc-company{font-size:17px}
@@ -254,25 +272,37 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
         .payment-doc-table th,.payment-doc-table td{padding:8px 5px;font-size:9px}
         .payment-doc-signatures{gap:24px;margin-top:42px}
       }
-      @page{size:A4 portrait;margin:10mm}
+      @page{size:A4 portrait;margin:0}
       @media print{
         html,body{margin:0!important;padding:0!important;background:#fff!important}
-        .sidebar,.topbar,.page-title,.payment-doc-actions,.header-flashes{display:none!important}
+        .sidebar,.topbar,.page-title,.payment-doc-toolbar,.header-flashes{display:none!important}
         .main{margin:0!important;min-height:0!important}
         .content{padding:0!important;margin:0!important}
-        .payment-doc-preview{max-width:none!important;margin:0!important}
-        .payment-doc-sheet{width:auto!important;max-width:none!important;min-height:0!important;margin:0!important;padding:4mm!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+        .payment-doc-preview{max-width:none!important;margin:0!important;padding:0!important;background:#fff!important}
+        .payment-doc-sheet{width:210mm!important;max-width:none!important;min-height:297mm!important;margin:0!important;padding:12mm!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+        .payment-doc-sheet.paper-a5{width:148mm!important;min-height:210mm!important;padding:9mm!important}
         .payment-doc-header,.payment-doc-info-card,.payment-doc-amount,.payment-doc-table tr,.payment-doc-notes,.payment-doc-signatures{break-inside:avoid}
         .payment-doc-amount,.payment-doc-table th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
         a{color:inherit!important;text-decoration:none!important}
       }
     </style>
     <div class="payment-doc-preview">
-      <div class="payment-doc-actions">
-        <a class="btn" href="<?=e(url($isIn?'payment-in':'payment-out'))?>">← Back</a>
-        <button type="button" class="btn primary" onclick="window.print()">Print</button>
+      <div class="payment-doc-toolbar">
+        <div class="payment-doc-toolbar-left">
+          <strong><?=e($isIn?'Payment-In Print Preview':'Payment-Out Print Preview')?></strong>
+          <span class="payment-doc-default">Default: <?=e($paper)?></span>
+          <div class="payment-doc-paper-toggle" role="group" aria-label="Paper size">
+            <button type="button" class="payment-doc-paper-btn <?=$paper==='A4'?'active':''?>" data-payment-paper="A4" onclick="paymentDocPreviewSetSize('A4')">A4</button>
+            <button type="button" class="payment-doc-paper-btn <?=$paper==='A5'?'active':''?>" data-payment-paper="A5" onclick="paymentDocPreviewSetSize('A5')">A5</button>
+          </div>
+        </div>
+        <div class="payment-doc-toolbar-right">
+          <a class="btn" href="<?=e($listUrl)?>">Close Preview</a>
+          <a class="btn" href="<?=e($editUrl)?>">Edit</a>
+          <button type="button" class="btn primary" onclick="paymentDocPreviewPrint()">Print</button>
+        </div>
       </div>
-      <main class="payment-doc-sheet">
+      <main class="payment-doc-sheet <?=$paper==='A5'?'paper-a5':'paper-a4'?>" id="paymentDocPreviewSheet">
         <header class="payment-doc-header">
           <div class="payment-doc-brand">
             <?php if($logo): ?><img class="payment-doc-logo" src="<?=e($logo)?>" alt="Company logo"><?php endif; ?>
@@ -334,7 +364,41 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
         <footer class="payment-doc-footer">This is a computer-generated <?=e(strtolower($title))?>.</footer>
       </main>
     </div>
-    <?php if($autoPrint): ?><script>window.addEventListener('load',()=>window.print());</script><?php endif; ?>
+    </div>
+    <script>
+    (function(){
+      function getSheet(){return document.getElementById('paymentDocPreviewSheet');}
+      window.paymentDocPreviewSetSize=function(size){
+        size=size==='A5'?'A5':'A4';
+        var sheet=getSheet();if(!sheet)return;
+        sheet.classList.toggle('paper-a5',size==='A5');
+        sheet.classList.toggle('paper-a4',size==='A4');
+        document.querySelectorAll('[data-payment-paper]').forEach(function(btn){
+          btn.classList.toggle('active',btn.dataset.paymentPaper===size);
+        });
+      };
+      window.paymentDocPreviewPrint=function(){
+        var sheet=getSheet();if(!sheet)return;
+        var size=sheet.classList.contains('paper-a5')?'A5':'A4';
+        var frame=document.createElement('iframe');
+        frame.style.position='fixed';frame.style.right='0';frame.style.bottom='0';
+        frame.style.width='0';frame.style.height='0';frame.style.border='0';
+        frame.setAttribute('aria-hidden','true');document.body.appendChild(frame);
+        var doc=frame.contentDocument||frame.contentWindow.document;
+        var links=Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(function(link){return link.outerHTML;}).join('');
+        var styles=Array.from(document.querySelectorAll('style')).map(function(style){return style.textContent||'';}).join('\\n');
+        var extra='@page{size:'+size+' portrait;margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important}.payment-doc-preview{margin:0!important;padding:0!important;background:#fff!important}.payment-doc-sheet{display:block!important;position:relative!important;width:'+(size==='A5'?'148mm':'210mm')+'!important;max-width:none!important;min-height:'+(size==='A5'?'210mm':'297mm')+'!important;margin:0!important;padding:'+(size==='A5'?'9mm':'12mm')+'!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important}.payment-doc-toolbar{display:none!important}';
+        doc.open();
+        doc.write('<!doctype html><html><head><meta charset="utf-8">'+links+'<style>'+styles+'\\n'+extra+'</style></head><body><div class="payment-doc-preview">'+sheet.outerHTML+'</div></body></html>');
+        doc.close();
+        setTimeout(function(){
+          try{frame.contentWindow.focus();frame.contentWindow.print();}catch(e){}
+          setTimeout(function(){frame.remove();},1200);
+        },180);
+      };
+      <?php if($autoPrint): ?>window.addEventListener('load',function(){setTimeout(window.paymentDocPreviewPrint,250);});<?php else: ?>window.addEventListener('load',function(){paymentDocPreviewSetSize(<?=json_encode($paper)?>);});<?php endif; ?>
+    })();
+    </script>
     <?php
 }
 
