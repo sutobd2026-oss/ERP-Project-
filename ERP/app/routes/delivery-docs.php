@@ -347,7 +347,7 @@ function delivery_challans_list(): void {
 .delivery-challan-number-cell strong{display:block;font-size:13px;font-weight:600;color:#253247;white-space:nowrap}
 .delivery-challan-number-cell small{font-size:12px;color:#64748b;margin-top:4px;white-space:nowrap}
 .delivery-challan-status-cell .status{display:inline-flex}
-.delivery-challan-status-cell small{font-size:11px;color:#64748b;margin-top:5px;white-space:nowrap}
+.delivery-challan-status-cell small{font-size:12px;color:#64748b;margin-top:4px;white-space:nowrap}
 .delivery-filter-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 14px}
 .delivery-filter-total-card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:11px 13px;border:1px solid #e4eaf0;border-radius:8px;background:#fff}
 .delivery-filter-total-card span{font-size:11px;font-weight:600;color:#718096}
