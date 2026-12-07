@@ -73,3 +73,57 @@ function bank_balance(int $cid,int $bankId): float {
     $st->execute(['1010',$cid,$bankId]);
     return (float)$st->fetchColumn();
 }
+/**
+ * Opening balances for the Payment-In/Out live balance preview.
+ * When editing an existing payment, its posted cash/bank/cheque ledger rows are
+ * removed from the base first; the form then reapplies its current row amounts.
+ *
+ * Keys match payment_select_options(): cash, cheque, and bank|{bank_id}.
+ */
+function payment_method_current_balances_v252(int $cid,array $bankRows=[],int $excludeTransactionId=0): array {
+    $balances=[
+        'cash'=>company_cash_balance($cid),
+        'cheque'=>0.0,
+    ];
+    $pdo=db();
+
+    $chequeSql='SELECT COALESCE(SUM(le.debit-le.credit),0)
+        FROM ledger_entries le
+        LEFT JOIN transactions t ON t.id=le.transaction_id AND t.company_id=le.company_id
+        WHERE le.company_id=? AND le.account_code="1020"
+          AND (le.transaction_id IS NULL OR (t.id IS NOT NULL AND t.deleted_at IS NULL))';
+    $chequeArgs=[$cid];
+    if($excludeTransactionId>0){
+        $chequeSql.=' AND (le.transaction_id IS NULL OR le.transaction_id<>?)';
+        $chequeArgs[]=$excludeTransactionId;
+    }
+    $chequeSt=$pdo->prepare($chequeSql);
+    $chequeSt->execute($chequeArgs);
+    $balances['cheque']=(float)$chequeSt->fetchColumn();
+
+    if($excludeTransactionId>0){
+        $cashSt=$pdo->prepare('SELECT COALESCE(SUM(debit-credit),0)
+            FROM ledger_entries
+            WHERE company_id=? AND transaction_id=? AND account_code IN ("1000","1100")');
+        $cashSt->execute([$cid,$excludeTransactionId]);
+        $balances['cash']-=(float)$cashSt->fetchColumn();
+    }
+
+    foreach($bankRows as $bank){
+        $bankId=(int)($bank['id']??0);
+        $bankName=trim((string)($bank['name']??''));
+        if($bankId<=0 || $bankName==='')continue;
+        $balance=bank_balance($cid,$bankId);
+        if($excludeTransactionId>0){
+            $bankSt=$pdo->prepare('SELECT COALESCE(SUM(debit-credit),0)
+                FROM ledger_entries
+                WHERE company_id=? AND transaction_id=? AND account_code="1010" AND account_name=?');
+            $bankSt->execute([$cid,$excludeTransactionId,'Bank - '.$bankName]);
+            $balance-=(float)$bankSt->fetchColumn();
+        }
+        $balances['bank|'.$bankId]=$balance;
+    }
+
+    return $balances;
+}
+
