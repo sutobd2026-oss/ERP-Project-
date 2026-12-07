@@ -1289,13 +1289,13 @@ ITEMHTML;
       const res=await fetch(u.toString(),{credentials:'same-origin',headers:{Accept:'application/json'},cache:'no-store'});
       const data=await res.json();if(!res.ok||!data.ok)throw new Error(data.error||('HTTP '+res.status));
       if(!Array.isArray(data.items)||!data.items.length){results.innerHTML='<div class="party-search-empty">No matching party found.</div>';results.hidden=false;placeResults(box);return;}
-      results.innerHTML=data.items.map(it=>'<button type="button" class="party-result" data-id="'+esc(it.id)+'" data-name="'+esc(it.name)+'" data-phone="'+esc(it.phone||'')+'" data-due="'+esc(it.outstanding||0)+'" data-roles="'+esc(it.roles||'')+'"><div class="party-result-name">'+esc(it.name)+'</div><div class="party-result-meta">'+esc(it.phone||'')+(it.outstanding!==undefined?' · Due '+Number(it.outstanding||0).toLocaleString('en-BD',{minimumFractionDigits:2,maximumFractionDigits:2}):'')+'</div>'+((it.latest_review_comment||it.latest_review_rating)?'<div class="party-result-review">★ '+esc(it.latest_review_rating||'')+(it.latest_review_comment?' · '+esc(String(it.latest_review_comment).slice(0,110)):'')+'</div>':'')+(it.latest_note?'<div class="party-result-note">📝 '+esc(String(it.latest_note).slice(0,110))+'</div>':'')+'</button>').join('');
+      results.innerHTML=data.items.map(it=>'<button type="button" class="party-result" data-id="'+esc(it.id)+'" data-name="'+esc(it.name)+'" data-phone="'+esc(it.phone||'')+'" data-due="'+esc(it.outstanding||0)+'" data-balance="'+esc(it.current_balance??(it.outstanding||0))+'" data-roles="'+esc(it.roles||'')+'"><div class="party-result-name">'+esc(it.name)+'</div><div class="party-result-meta">'+esc(it.phone||'')+(it.outstanding!==undefined?' · Due '+Number(it.outstanding||0).toLocaleString('en-BD',{minimumFractionDigits:2,maximumFractionDigits:2}):'')+'</div>'+((it.latest_review_comment||it.latest_review_rating)?'<div class="party-result-review">★ '+esc(it.latest_review_rating||'')+(it.latest_review_comment?' · '+esc(String(it.latest_review_comment).slice(0,110)):'')+'</div>':'')+(it.latest_note?'<div class="party-result-note">📝 '+esc(String(it.latest_note).slice(0,110))+'</div>':'')+'</button>').join('');
       results.hidden=false;placeResults(box);
     }catch(err){results.innerHTML='<div class="party-search-empty">Search failed. Please try again.</div>';results.hidden=false;placeResults(box);console.error('Party live search:',err);}
   }
   function selectResult(btn,box){
     const input=box.querySelector('.party-search-input'),hidden=box.querySelector('.party-search-id'),clear=box.querySelector('.party-search-clear');
-    hidden.value=btn.dataset.id||'';hidden.dataset.due=btn.dataset.due||'0';hidden.dataset.roles=btn.dataset.roles||'';
+    hidden.value=btn.dataset.id||'';hidden.dataset.due=btn.dataset.due||'0';hidden.dataset.balance=btn.dataset.balance||btn.dataset.due||'0';hidden.dataset.roles=btn.dataset.roles||'';
     input.value=(btn.dataset.name||'')+(btn.dataset.phone?' — '+btn.dataset.phone:'');
     if(clear)clear.style.display='block';
     const results=box.querySelector('.party-search-results');if(results)results.hidden=true;
@@ -1305,7 +1305,7 @@ ITEMHTML;
   }
   function init(box){
     const input=box.querySelector('.party-search-input'), hidden=box.querySelector('.party-search-id'), clear=box.querySelector('.party-search-clear');if(!input||!hidden)return;
-    input.addEventListener('input',()=>{hidden.value='';hidden.dataset.due='0';hidden.dataset.roles='';if(clear)clear.style.display='none';clearTimeout(timer);timer=setTimeout(()=>search(box),220);});
+    input.addEventListener('input',()=>{hidden.value='';hidden.dataset.due='0';hidden.dataset.balance='';hidden.dataset.roles='';if(clear)clear.style.display='none';clearTimeout(timer);timer=setTimeout(()=>search(box),220);});
     input.addEventListener('focus',()=>{if(input.value.trim().length>=2)search(box);});
     input.addEventListener('keydown',e=>{if(e.key==='Escape')closeResults();if(e.key==='Enter'){const first=box.querySelector('.party-result');if(first){e.preventDefault();selectResult(first,box);}}});
     box.addEventListener('click',e=>{const b=e.target.closest('.party-result');if(b){e.preventDefault();selectResult(b,box);}});
