@@ -171,6 +171,175 @@ if($route==='payment-in'){
 }
 
 
+/**
+ * Shared A4 print layout for Payment-In receipts and Payment-Out vouchers.
+ */
+function render_payment_document_v251(array $tx,array $payments,array $u,string $direction,bool $autoPrint=false): void {
+    $isIn=$direction==='in';
+    $title=$isIn?'PAYMENT RECEIPT':'PAYMENT VOUCHER';
+    $amountLabel=$isIn?'AMOUNT RECEIVED':'AMOUNT PAID';
+    $partyLabel=$isIn?'RECEIVED FROM':'PAID TO';
+    $amount=(float)($tx['total']??0);
+    $txnDate=!empty($tx['txn_date'])?date('d M Y',strtotime((string)$tx['txn_date'])):'—';
+    $logo=saas_company_logo_url($u['logo_path']??null);
+    $company=['name'=>(string)($u['company_name']??''),'email'=>'','phone'=>'','address'=>''];
+    try {
+        $companySt=db()->prepare('SELECT name,email,phone,address FROM companies WHERE id=? LIMIT 1');
+        $companySt->execute([(int)($u['company_id']??0)]);
+        $companyRow=$companySt->fetch(PDO::FETCH_ASSOC);
+        if($companyRow)$company=array_merge($company,$companyRow);
+    } catch(Throwable $ignored) {}
+    $companyMeta=array_values(array_filter([
+        trim((string)$company['address']),
+        trim((string)$company['phone']),
+        trim((string)$company['email'])
+    ],fn($v)=>$v!==''));
+    $partyName=trim((string)($tx['party_name']??''))?:'—';
+    $partyPhone=trim((string)($tx['party_phone']??''));
+    $partyAddress=trim((string)($tx['party_address']??''));
+    $notes=trim((string)($tx['notes']??''));
+    $purposeLabel='';
+    if(!$isIn) {
+        try {
+            $purposeSt=db()->prepare('SELECT account_name FROM ledger_entries WHERE company_id=? AND transaction_id=? AND debit>0 AND account_code NOT IN ("1000","1010","1020") ORDER BY id DESC LIMIT 1');
+            $purposeSt->execute([(int)($u['company_id']??0),(int)($tx['id']??0)]);
+            $purposeLabel=trim((string)($purposeSt->fetchColumn()?:''));
+        } catch(Throwable $ignored) {}
+    }
+    ?>
+    <style>
+      .payment-doc-preview{max-width:900px;margin:0 auto 22px}
+      .payment-doc-actions{display:flex;justify-content:flex-end;gap:8px;margin:0 0 12px}
+      .payment-doc-sheet{width:210mm;max-width:100%;min-height:255mm;margin:0 auto;padding:15mm;background:#fff;border:1px solid #e2e8f0;border-radius:10px;box-shadow:0 3px 18px rgba(15,23,42,.08);box-sizing:border-box;color:#202b38;font-family:Roboto,Arial,sans-serif}
+      .payment-doc-header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding-bottom:18px;border-bottom:3px solid #fcb000}
+      .payment-doc-brand{display:flex;align-items:flex-start;gap:14px;min-width:0}
+      .payment-doc-logo{width:66px;height:66px;object-fit:contain;flex:0 0 66px}
+      .payment-doc-company{font-size:22px;line-height:1.2;font-weight:800;color:#1d2939;margin:1px 0 7px}
+      .payment-doc-company-meta{font-size:10px;line-height:1.65;color:#64748b;max-width:105mm;overflow-wrap:anywhere}
+      .payment-doc-heading{text-align:right;min-width:175px}
+      .payment-doc-heading .doc-type{display:inline-block;padding:6px 9px;background:#fff7e3;color:#8c5a00;border-radius:4px;font-size:10px;font-weight:800;letter-spacing:1px}
+      .payment-doc-heading .doc-number{font-size:22px;font-weight:800;color:#1d2939;margin-top:9px;white-space:nowrap}
+      .payment-doc-heading .doc-date{font-size:11px;color:#64748b;margin-top:4px}
+      .payment-doc-info{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:20px}
+      .payment-doc-info-card{padding:13px 15px;border:1px solid #e2e8f0;border-radius:7px;min-height:90px}
+      .payment-doc-label{font-size:9px;letter-spacing:.7px;font-weight:800;color:#8290a0;text-transform:uppercase;margin-bottom:8px}
+      .payment-doc-party-name{font-size:15px;font-weight:700;color:#263548}
+      .payment-doc-party-meta{font-size:10px;line-height:1.6;color:#64748b;margin-top:5px;overflow-wrap:anywhere}
+      .payment-doc-purpose{display:inline-block;margin-top:7px;padding:4px 7px;border-radius:4px;background:#f1f5f9;color:#526174;font-size:9px;font-weight:600}
+      .payment-doc-amount{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:15px;padding:15px 18px;border-radius:7px;background:#f7f9fc;border-left:4px solid #fcb000}
+      .payment-doc-amount-label{font-size:10px;font-weight:700;letter-spacing:.6px;color:#64748b}
+      .payment-doc-amount-value{font-size:25px;font-weight:800;line-height:1.25;color:#14845f;white-space:nowrap}
+      .payment-doc-section-title{margin:24px 0 9px;font-size:12px;font-weight:800;letter-spacing:.35px;color:#263548}
+      .payment-doc-table{width:100%;border-collapse:collapse;table-layout:auto}
+      .payment-doc-table th{padding:9px 8px;background:#f4f6f8;border-bottom:1px solid #dce3ea;color:#59687a;font-size:9px;font-weight:800;text-align:left;letter-spacing:.35px}
+      .payment-doc-table td{padding:11px 8px;border-bottom:1px solid #e7ecf1;font-size:10px;color:#334155;white-space:normal;vertical-align:top}
+      .payment-doc-table .amount{text-align:right;white-space:nowrap;font-weight:700}
+      .payment-doc-table tfoot td{padding:12px 8px;border-top:1.5px solid #9aa8b7;border-bottom:0;font-size:11px;font-weight:800}
+      .payment-doc-notes{margin-top:19px;padding:11px 13px;background:#fafbfc;border:1px solid #e8edf2;border-radius:6px}
+      .payment-doc-notes .payment-doc-label{margin-bottom:5px}
+      .payment-doc-notes-text{font-size:10px;color:#475569;line-height:1.55;white-space:pre-wrap}
+      .payment-doc-signatures{display:grid;grid-template-columns:1fr 1fr;gap:55px;margin-top:58px;padding:0 8px}
+      .payment-doc-signature{border-top:1px solid #9aa6b2;padding-top:7px;text-align:center;font-size:10px;font-weight:600;color:#526174}
+      .payment-doc-footer{margin-top:34px;padding-top:10px;border-top:1px solid #e4e9ef;text-align:center;color:#98a2b0;font-size:9px}
+      @media(max-width:650px){
+        .payment-doc-sheet{padding:18px 14px;min-height:0}
+        .payment-doc-header{gap:12px}
+        .payment-doc-logo{width:48px;height:48px;flex-basis:48px}
+        .payment-doc-company{font-size:17px}
+        .payment-doc-company-meta{font-size:9px}
+        .payment-doc-heading{min-width:120px}
+        .payment-doc-heading .doc-number{font-size:17px}
+        .payment-doc-info{gap:8px}
+        .payment-doc-info-card{padding:10px;min-height:82px}
+        .payment-doc-amount{padding:12px}
+        .payment-doc-amount-value{font-size:20px}
+        .payment-doc-table th,.payment-doc-table td{padding:8px 5px;font-size:9px}
+        .payment-doc-signatures{gap:24px;margin-top:42px}
+      }
+      @page{size:A4 portrait;margin:10mm}
+      @media print{
+        html,body{margin:0!important;padding:0!important;background:#fff!important}
+        .sidebar,.topbar,.page-title,.payment-doc-actions,.header-flashes{display:none!important}
+        .main{margin:0!important;min-height:0!important}
+        .content{padding:0!important;margin:0!important}
+        .payment-doc-preview{max-width:none!important;margin:0!important}
+        .payment-doc-sheet{width:auto!important;max-width:none!important;min-height:0!important;margin:0!important;padding:4mm!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+        .payment-doc-header,.payment-doc-info-card,.payment-doc-amount,.payment-doc-table tr,.payment-doc-notes,.payment-doc-signatures{break-inside:avoid}
+        .payment-doc-amount,.payment-doc-table th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+        a{color:inherit!important;text-decoration:none!important}
+      }
+    </style>
+    <div class="payment-doc-preview">
+      <div class="payment-doc-actions">
+        <a class="btn" href="<?=e(url($isIn?'payment-in':'payment-out'))?>">← Back</a>
+        <button type="button" class="btn primary" onclick="window.print()">Print</button>
+      </div>
+      <main class="payment-doc-sheet">
+        <header class="payment-doc-header">
+          <div class="payment-doc-brand">
+            <?php if($logo): ?><img class="payment-doc-logo" src="<?=e($logo)?>" alt="Company logo"><?php endif; ?>
+            <div>
+              <div class="payment-doc-company"><?=e((string)$company['name'])?></div>
+              <?php if($companyMeta): ?><div class="payment-doc-company-meta"><?=e(implode(' · ',$companyMeta))?></div><?php endif; ?>
+            </div>
+          </div>
+          <div class="payment-doc-heading">
+            <div class="doc-type"><?=e($title)?></div>
+            <div class="doc-number"><?=e((string)($tx['document_no']??''))?></div>
+            <div class="doc-date">Date: <?=e($txnDate)?></div>
+          </div>
+        </header>
+        <section class="payment-doc-info">
+          <div class="payment-doc-info-card">
+            <div class="payment-doc-label"><?=e($partyLabel)?></div>
+            <div class="payment-doc-party-name"><?=e($partyName)?></div>
+            <?php if($partyPhone!==''): ?><div class="payment-doc-party-meta">Phone: <?=e($partyPhone)?></div><?php endif; ?>
+            <?php if($partyAddress!==''): ?><div class="payment-doc-party-meta"><?=e($partyAddress)?></div><?php endif; ?>
+          </div>
+          <div class="payment-doc-info-card">
+            <div class="payment-doc-label">DOCUMENT DETAILS</div>
+            <div class="payment-doc-party-name"><?=e($title)?></div>
+            <div class="payment-doc-party-meta">Document No: <?=e((string)($tx['document_no']??''))?><br>Date: <?=e($txnDate)?></div>
+            <?php if($purposeLabel!==''): ?><span class="payment-doc-purpose"><?=e($purposeLabel)?></span><?php endif; ?>
+          </div>
+        </section>
+        <section class="payment-doc-amount">
+          <div class="payment-doc-amount-label"><?=e($amountLabel)?></div>
+          <div class="payment-doc-amount-value"><?=e(money($amount))?></div>
+        </section>
+        <h2 class="payment-doc-section-title">PAYMENT DETAILS</h2>
+        <table class="payment-doc-table">
+          <thead><tr><th style="width:7%">#</th><th>METHOD</th><th>ACCOUNT</th><th>REFERENCE</th><th>CHEQUE DATE</th><th class="amount">AMOUNT</th></tr></thead>
+          <tbody>
+            <?php if($payments): foreach($payments as $index=>$payment): ?>
+              <tr>
+                <td><?=($index+1)?></td>
+                <td><?=e(ucwords(str_replace('_',' ',(string)($payment['method']??''))))?></td>
+                <td><?=e((string)($payment['account_name']??'—')?:'—')?></td>
+                <td><?=e((string)($payment['reference_no']??'—')?:'—')?></td>
+                <td><?=!empty($payment['cheque_date'])?e(date('d/m/Y',strtotime((string)$payment['cheque_date']))):'—'?></td>
+                <td class="amount"><?=e(money((float)($payment['amount']??0)))?></td>
+              </tr>
+            <?php endforeach; else: ?>
+              <tr><td colspan="6" style="text-align:center;color:#8792a2">No payment details available.</td></tr>
+            <?php endif; ?>
+          </tbody>
+          <tfoot><tr><td colspan="5" style="text-align:right">TOTAL <?=e($isIn?'RECEIVED':'PAID')?></td><td class="amount"><?=e(money($amount))?></td></tr></tfoot>
+        </table>
+        <?php if($notes!==''): ?>
+          <section class="payment-doc-notes"><div class="payment-doc-label">NOTE</div><div class="payment-doc-notes-text"><?=e($notes)?></div></section>
+        <?php endif; ?>
+        <section class="payment-doc-signatures">
+          <div class="payment-doc-signature"><?=$isIn?'Received By':'Paid By'?></div>
+          <div class="payment-doc-signature">Authorized Signature</div>
+        </section>
+        <footer class="payment-doc-footer">This is a computer-generated <?=e(strtolower($title))?>.</footer>
+      </main>
+    </div>
+    <?php if($autoPrint): ?><script>window.addEventListener('load',()=>window.print());</script><?php endif; ?>
+    <?php
+}
+
 /** v220: dedicated invoice print preview with A4/A5 toggle and company-default paper size. */
 function render_invoice_print_preview(array $tx,array $lines,array $payments,array $u,string $defaultPaper,string $companySize,string $invoiceSize,string $docType,string $partyLabel,string $companyName,string $companyEmail,string $companyPhone,string $companyAddress,bool $direct=false): void {
     $paper=$defaultPaper==='A5'?'A5':'A4';
