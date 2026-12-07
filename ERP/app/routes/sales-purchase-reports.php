@@ -346,6 +346,7 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
       .payment-doc-table th{padding:9px 8px;background:#f4f6f8;border-bottom:1px solid #dce3ea;color:#59687a;font-size:9px;font-weight:800;text-align:left;letter-spacing:.35px}
       .payment-doc-table td{padding:11px 8px;border-bottom:1px solid #e7ecf1;font-size:10px;color:#334155;white-space:normal;vertical-align:top}
       .payment-doc-table .amount{text-align:right;white-space:nowrap;font-weight:700}
+      .payment-doc-table .payment-party-balance-negative{color:#b4232f}
       .payment-doc-table tfoot td{padding:12px 8px;border-top:1.5px solid #9aa8b7;border-bottom:0;font-size:11px;font-weight:800}
       .payment-doc-notes{margin-top:19px;padding:11px 13px;background:#fafbfc;border:1px solid #e8edf2;border-radius:6px}
       .payment-doc-notes .payment-doc-label{margin-bottom:5px}
@@ -456,12 +457,12 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
           <tfoot><tr><td colspan="5" style="text-align:right">TOTAL <?=e($isIn?'RECEIVED':'PAID')?></td><td class="amount"><?=e(money($amount))?></td></tr></tfoot>
         </table>
         <?php if($paymentBalanceRows): ?>
-          <h2 class="payment-doc-section-title"><?=e($isIn?'BALANCE AFTER RECEIPT':'BALANCE AFTER PAYMENT')?></h2>
+          <h2 class="payment-doc-section-title"><?=e($isIn?'PARTY BALANCE AFTER RECEIPT':'PARTY BALANCE AFTER PAYMENT')?></h2>
           <table class="payment-doc-table payment-doc-balance-table">
             <thead><tr><th>PARTY</th><th class="amount">PARTY BALANCE AFTER THIS TRANSACTION</th></tr></thead>
             <tbody>
               <?php foreach($paymentBalanceRows as $balanceRow): ?>
-                <tr><td><?=e($balanceRow['label'])?></td><td class="amount"><?=e(money((float)$balanceRow['balance']))?></td></tr>
+                <tr><td><?=e($balanceRow['label'])?></td><td class="amount <?=((float)$balanceRow['balance'])<0?'payment-party-balance-negative':''?>"><?=e(money(abs((float)$balanceRow['balance'])))?></td></tr>
               <?php endforeach; ?>
             </tbody>
           </table>
