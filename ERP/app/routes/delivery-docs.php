@@ -191,15 +191,77 @@ function delivery_challans_list(): void {
             $pdo->commit(); flash('success',$source['document_no'].' converted to '.$doc.'.'); redirect('delivery-challans');
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();flash('error',$e->getMessage());redirect('delivery-challans');}
     }
-    $q=trim($_GET['q']??'');
+    $q=trim((string)($_GET['q']??''));
+    $dateFromRaw=trim((string)($_GET['date_from']??''));
+    $dateToRaw=trim((string)($_GET['date_to']??''));
+    $validDateFilter=static function(string $value):string{
+        if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$value))return '';
+        [$year,$month,$day]=array_map('intval',explode('-',$value));
+        return checkdate($month,$day,$year)?$value:'';
+    };
+    $dateFrom=$validDateFilter($dateFromRaw);
+    $dateTo=$validDateFilter($dateToRaw);
+    if($dateFrom!=='' && $dateTo!=='' && $dateFrom>$dateTo){$swap=$dateFrom;$dateFrom=$dateTo;$dateTo=$swap;}
+    $statusFilter=strtolower(trim((string)($_GET['status']??'')));
+    if(!in_array($statusFilter,['','open','cancelled'],true))$statusFilter='';
+    $sellerFilter=(int)($_GET['seller_id']??0);
+    $sellerRows=$pdo->prepare('SELECT id,name,is_active FROM company_sellers WHERE company_id=? ORDER BY is_active DESC,name');
+    $sellerRows->execute([$cid]);$sellerOptions=$sellerRows->fetchAll(PDO::FETCH_ASSOC);
+
     $sql='SELECT t.*,p.name party_name,p.phone party_phone,cs.name seller_name,(SELECT tl.to_transaction_id FROM transaction_links tl WHERE tl.company_id=t.company_id AND tl.from_transaction_id=t.id AND tl.relation_type="challan_to_sale" LIMIT 1) sale_id FROM transactions t LEFT JOIN parties p ON p.id=t.party_id LEFT JOIN company_sellers cs ON cs.id=t.seller_id AND cs.company_id=t.company_id WHERE t.company_id=? AND t.txn_type="delivery_challan" AND t.deleted_at IS NULL';
     $params=[$cid];
     if($q!==''){ $sql.=' AND (t.document_no LIKE ? OR p.name LIKE ? OR p.phone LIKE ?)'; $like='%'.$q.'%'; $params[]=$like;$params[]=$like;$params[]=$like; }
-    $sql.=' ORDER BY t.txn_date DESC,t.id DESC'; $st=$pdo->prepare($sql);$st->execute($params);$rows=$st->fetchAll();
+    if($dateFrom!==''){ $sql.=' AND t.txn_date>=?'; $params[]=$dateFrom.' 00:00:00'; }
+    if($dateTo!==''){ $sql.=' AND t.txn_date<?'; $params[]=date('Y-m-d',strtotime($dateTo.' +1 day')).' 00:00:00'; }
+    if($sellerFilter>0){ $sql.=' AND t.seller_id=?'; $params[]=$sellerFilter; }
+    if($statusFilter==='open'){
+        $sql.=' AND LOWER(COALESCE(t.status,"")) NOT IN ("cancelled","converted","deleted")
+                AND NOT EXISTS (SELECT 1 FROM transaction_links filter_tl WHERE filter_tl.company_id=t.company_id AND filter_tl.from_transaction_id=t.id AND filter_tl.relation_type="challan_to_sale")';
+    }elseif($statusFilter==='cancelled'){
+        $sql.=' AND LOWER(COALESCE(t.status,""))="cancelled"';
+    }
+    $sql.=' ORDER BY t.txn_date DESC,t.id DESC'; $st=$pdo->prepare($sql);$st->execute($params);$rows=$st->fetchAll(PDO::FETCH_ASSOC);
+    $activeFilterCount=(int)($dateFrom!=='')+(int)($dateTo!=='')+(int)($sellerFilter>0)+(int)($statusFilter!=='');
     page_start('Delivery Challans');
     ?>
     <div class="panel">
-      <div class="panel-head"><h2>TRANSACTIONS</h2><form method="get" class="delivery-list-search"><input class="input" name="q" value="<?=e($q)?>" placeholder="⌕ Search by challan, party, phone"><button class="btn" type="submit">Search</button><a class="btn primary delivery-add-challan-btn" href="<?=e(url('delivery-challan-new'))?>">⊕ Add Challan</a></form></div>
+      <div class="panel-head delivery-list-panel-head"><h2>TRANSACTIONS</h2><a class="btn primary delivery-add-challan-btn" href="<?=e(url('delivery-challan-new'))?>">⊕ Add Challan</a></div>
+      <form method="get" action="<?=e(url('delivery-challans'))?>" class="delivery-filter-form">
+        <div class="delivery-filter-date-group">
+          <label class="delivery-filter-label">DATE RANGE</label>
+          <div class="delivery-filter-date-fields">
+            <input class="input" type="date" name="date_from" aria-label="Date from" value="<?=e($dateFrom)?>">
+            <span>to</span>
+            <input class="input" type="date" name="date_to" aria-label="Date to" value="<?=e($dateTo)?>">
+          </div>
+        </div>
+        <div class="delivery-filter-field">
+          <label class="delivery-filter-label" for="deliveryStatusFilter">CHALLAN STATUS</label>
+          <select class="input" name="status" id="deliveryStatusFilter">
+            <option value="" <?=$statusFilter===''?'selected':''?>>All Challans</option>
+            <option value="open" <?=$statusFilter==='open'?'selected':''?>>Open Challan</option>
+            <option value="cancelled" <?=$statusFilter==='cancelled'?'selected':''?>>Cancelled</option>
+          </select>
+        </div>
+        <div class="delivery-filter-field">
+          <label class="delivery-filter-label" for="deliverySellerFilter">SELLER</label>
+          <select class="input" name="seller_id" id="deliverySellerFilter">
+            <option value="0">All Sellers</option>
+            <?php foreach($sellerOptions as $sellerOption): ?>
+              <option value="<?=(int)$sellerOption['id']?>" <?=(int)$sellerFilter===(int)$sellerOption['id']?'selected':''?>><?=e($sellerOption['name'])?><?=empty($sellerOption['is_active'])?' (Inactive)':''?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <div class="delivery-filter-field delivery-filter-search-field">
+          <label class="delivery-filter-label" for="deliveryChallanSearch">SEARCH</label>
+          <input class="input" id="deliveryChallanSearch" name="q" value="<?=e($q)?>" placeholder="Challan, party or phone">
+        </div>
+        <div class="delivery-filter-actions">
+          <button class="btn primary" type="submit">Apply Filter</button>
+          <?php if($q!=='' || $activeFilterCount>0): ?><a class="btn" href="<?=e(url('delivery-challans'))?>">Reset</a><?php endif; ?>
+        </div>
+      </form>
+      <div class="delivery-filter-result-count"><?=count($rows)?> challan<?=count($rows)===1?'':'s'?> found<?=($q!==''||$activeFilterCount>0)?' with selected filters':''?></div>
       <div class="table-wrap"><table class="delivery-challan-list-table"><thead><tr><th>DATE</th><th>PARTY</th><th>CHALLAN</th><th>TOTAL AMOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
       <?php foreach($rows as $r): $converted=!empty($r['sale_id']) || strtolower((string)($r['status']??''))==='converted'; $cancelled=strtolower((string)($r['status']??''))==='cancelled'; ?>
       <tr>
@@ -240,9 +302,21 @@ function delivery_challans_list(): void {
       <?php endforeach; if(!$rows):?><tr><td colspan="6" class="subtle">No Delivery Challans found.</td></tr><?php endif; ?></tbody></table></div>
     </div>
     <style>
-.delivery-list-search{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}
-.delivery-list-search .input{min-width:0}
-.delivery-add-challan-btn{white-space:nowrap}
+.delivery-list-panel-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.delivery-add-challan-btn{white-space:nowrap;flex:0 0 auto}
+.delivery-filter-form{display:grid;grid-template-columns:minmax(250px,1.5fr) minmax(150px,.8fr) minmax(150px,.8fr) minmax(190px,1fr) auto;gap:12px;align-items:end;padding:14px 0 10px;border-top:1px solid #edf1f5;border-bottom:1px solid #edf1f5}
+.delivery-filter-field{min-width:0;display:flex;flex-direction:column;gap:6px}
+.delivery-filter-label{font-size:10px;font-weight:800;letter-spacing:.04em;color:#64748b}
+.delivery-filter-date-group{min-width:0;display:flex;flex-direction:column;gap:6px}
+.delivery-filter-date-fields{display:flex;align-items:center;gap:7px;min-width:0}
+.delivery-filter-date-fields .input{min-width:0;width:100%}
+.delivery-filter-date-fields span{font-size:11px;color:#8491a1}
+.delivery-filter-field .input{width:100%;min-width:0}
+.delivery-filter-actions{display:flex;align-items:center;gap:7px}
+.delivery-filter-actions .btn{white-space:nowrap}
+.delivery-filter-result-count{font-size:11px;color:#8491a1;padding:9px 0 2px}
+@media(max-width:1100px){.delivery-filter-form{grid-template-columns:repeat(2,minmax(0,1fr))}.delivery-filter-date-group{grid-column:1/2}.delivery-filter-actions{grid-column:1/-1}}
+@media(max-width:700px){.delivery-list-panel-head{align-items:flex-start}.delivery-filter-form{grid-template-columns:1fr}.delivery-filter-date-group,.delivery-filter-actions{grid-column:auto}.delivery-filter-date-fields{flex-wrap:nowrap}.delivery-filter-result-count{padding-top:10px}.delivery-challan-list-table{min-width:760px}}
 .delivery-challan-list-table .delivery-challan-date-cell,
 .delivery-challan-list-table .delivery-challan-number-cell,
 .delivery-challan-list-table .delivery-challan-status-cell{vertical-align:middle}
