@@ -221,6 +221,12 @@ function delivery_challans_list(): void {
         $sql.=' AND LOWER(COALESCE(t.status,""))="cancelled"';
     }
     $sql.=' ORDER BY t.txn_date DESC,t.id DESC'; $st=$pdo->prepare($sql);$st->execute($params);$rows=$st->fetchAll(PDO::FETCH_ASSOC);
+    $totalCod=0.0;$totalItemAmount=0.0;$totalAmount=0.0;
+    foreach($rows as $summaryRow){
+        $totalCod+=(float)($summaryRow['due']??0);
+        $totalItemAmount+=(float)($summaryRow['subtotal']??0);
+        $totalAmount+=(float)($summaryRow['total']??0);
+    }
     $activeFilterCount=(int)($dateFrom!=='')+(int)($dateTo!=='')+(int)($sellerFilter>0)+(int)($statusFilter!=='');
     page_start('Delivery Challans');
     ?>
@@ -262,7 +268,12 @@ function delivery_challans_list(): void {
         </div>
       </form>
       <div class="delivery-filter-result-count"><?=count($rows)?> challan<?=count($rows)===1?'':'s'?> found<?=($q!==''||$activeFilterCount>0)?' with selected filters':''?></div>
-      <div class="table-wrap"><table class="delivery-challan-list-table"><thead><tr><th>DATE</th><th>PARTY</th><th>CHALLAN</th><th>TOTAL AMOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
+      <div class="delivery-filter-totals" aria-live="polite">
+        <div class="delivery-filter-total-card"><span>Total COD</span><strong><?=e(money($totalCod))?></strong></div>
+        <div class="delivery-filter-total-card"><span>Total Item Amount</span><strong><?=e(money($totalItemAmount))?></strong></div>
+        <div class="delivery-filter-total-card delivery-filter-total-grand"><span>Total Amount</span><strong><?=e(money($totalAmount))?></strong></div>
+      </div>
+      <div class="table-wrap"><table class="delivery-challan-list-table"><thead><tr><th>DATE</th><th>PARTY</th><th>CHALLAN</th><th>AMOUNT</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>
       <?php foreach($rows as $r): $converted=!empty($r['sale_id']) || strtolower((string)($r['status']??''))==='converted'; $cancelled=strtolower((string)($r['status']??''))==='cancelled'; ?>
       <tr>
         <td class="delivery-challan-date-cell">
@@ -279,7 +290,12 @@ function delivery_challans_list(): void {
           <strong><?=e($r['document_no'])?></strong>
           <small>COD: <?=e(money((float)($r['due']??0)))?></small>
         </td>
-        <td><?=money((float)$r['total'])?></td>
+        <td class="delivery-challan-amount-cell">
+          <span class="delivery-challan-item-amount-label">Total Item Amount</span>
+          <strong class="delivery-challan-item-amount"><?=e(money((float)($r['subtotal']??0)))?></strong>
+          <span class="delivery-challan-grand-amount-label">Total Amount</span>
+          <strong class="delivery-challan-grand-amount"><?=e(money((float)$r['total']))?></strong>
+        </td>
         <td class="delivery-challan-status-cell">
           <span class="status <?=$converted?'paid':($cancelled?'delivery-challan-status-cancelled':'open')?>"><?=e($converted?'Converted':($cancelled?'Cancelled':ucfirst((string)$r['status'])))?></span>
           <small><?=trim((string)($r['seller_name']??''))!==''?'Seller: '.e((string)$r['seller_name']):'Seller: —'?></small>
@@ -332,6 +348,19 @@ function delivery_challans_list(): void {
 .delivery-challan-number-cell small{font-size:11px;color:#64748b;margin-top:4px;white-space:nowrap}
 .delivery-challan-status-cell .status{display:inline-flex}
 .delivery-challan-status-cell small{font-size:11px;color:#64748b;margin-top:5px;white-space:nowrap}
+.delivery-filter-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 14px}
+.delivery-filter-total-card{display:flex;flex-direction:column;gap:6px;min-width:0;padding:11px 13px;border:1px solid #e4eaf0;border-radius:8px;background:#fff}
+.delivery-filter-total-card span{font-size:11px;font-weight:600;color:#718096}
+.delivery-filter-total-card strong{font-size:17px;line-height:1.25;color:#169b70;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.delivery-filter-total-grand{background:#f8fafc;border-color:#d9e2ec}
+.delivery-filter-total-grand strong{color:#1f2937}
+.delivery-challan-amount-cell{min-width:150px;vertical-align:middle}
+.delivery-challan-amount-cell span,.delivery-challan-amount-cell strong{display:block}
+.delivery-challan-item-amount-label,.delivery-challan-grand-amount-label{font-size:10px;color:#718096;font-weight:600;line-height:1.3}
+.delivery-challan-item-amount{font-size:12px;color:#475569;font-weight:600;line-height:1.45;white-space:nowrap}
+.delivery-challan-grand-amount-label{margin-top:5px}
+.delivery-challan-grand-amount{font-size:13px;color:#159b70;font-weight:700;line-height:1.45;white-space:nowrap}
+@media(max-width:700px){.delivery-filter-totals{grid-template-columns:1fr}.delivery-filter-total-card{padding:10px 12px}.delivery-filter-total-card strong{font-size:16px}} 
 @media(max-width:700px){.delivery-list-search{flex-wrap:wrap}.delivery-list-search .input{flex:1 1 100%}.delivery-challan-list-table{min-width:760px}}
 .action{position:relative}.delivery-challan-status-cancelled{background:#fee2e2;color:#b91c1c;border:1px solid #fecaca}.row-menu{position:absolute;right:0;top:38px;display:none;background:#fff;border:1px solid #d8dee8;box-shadow:0 8px 20px rgba(0,0,0,.12);z-index:20;min-width:150px}.row-menu.show{display:block}.row-menu a{display:block;padding:9px 12px;white-space:nowrap}.row-menu a:hover{background:#f3f6fa}.row-menu form{margin:0}.row-menu form button{display:block;width:100%;border:0;background:#fff;text-align:left;padding:9px 12px;font:inherit;color:#dc2626;cursor:pointer}.row-menu form button:hover{background:#fef2f2}</style>
     <?php page_end();exit;
