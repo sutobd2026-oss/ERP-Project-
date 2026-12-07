@@ -744,7 +744,7 @@ page_start('Items');
               <a class="btn" href="<?=e(url('item-ledger?item='.(int)$selected['id']))?>">ITEM STOCK LEDGER</a>
               <?php if($selected['item_type']==='product'): ?><button type="button" class="btn primary" onclick="openModal('itemBundleModal')">Manage Bundle</button><?php endif; ?>
               <button type="button" class="btn" onclick="openModal('itemNoteModal')"><?=trim((string)($selected['item_note']??''))!==''?'Edit Note':'+ Add Note'?></button>
-              <button type="button" class="btn primary adjust-btn" onclick="openModal('adjustModal')">☷ ADJUST ITEM</button>
+              <button type="button" class="btn primary adjust-btn" onclick="senseLoadItemDialog('view',<?=$selected['id']?>,'adjustModal')">☷ ADJUST ITEM</button>
             </div>
             </div>
             <div class="item-price-grid item-info-grid-v237">
@@ -1058,6 +1058,59 @@ window.SutoTxV72=(function(){
   }
   window.senseLoadItemDialog=async function(mode,id,modalId){
     try{
+      if(modalId==='adjustModal'){
+        const res=await fetch(api+'?id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+        const data=await res.json();
+        if(!res.ok||!data?.ok)throw new Error(data?.error||'Item details could not be loaded.');
+        const item=data.item||{};
+        if(item.item_type!=='product')throw new Error('Only product stock can be adjusted.');
+        const csrf=document.querySelector('#itemModal input[name="_csrf"]')?.value||'';
+        if(!csrf)throw new Error('Security token is missing. Reload the Items page and try again.');
+        const itemId=Number(item.id||id);
+        const action=base+'?tab='+encodeURIComponent(tab())+'&view='+encodeURIComponent(itemId);
+        const purchasePrice=Math.max(0,Number(item.purchase_price||0)).toFixed(2);
+        const now=new Date();
+        const today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+        const existing=document.getElementById('adjustModal');
+        if(existing)existing.remove();
+        const backdrop=document.createElement('div');
+        backdrop.className='modal-backdrop';
+        backdrop.id='adjustModal';
+        backdrop.innerHTML=
+          '<div class="stock-adjust-dialog" role="dialog" aria-modal="true" aria-labelledby="stockAdjustTitle">'+
+            '<div class="stock-adjust-head"><h2 id="stockAdjustTitle">Stock Adjustment</h2><button class="close" type="button" data-adjust-close aria-label="Close">×</button></div>'+
+            '<form method="post" id="stockAdjustForm" action="'+esc(action)+'">'+
+              '<div class="stock-adjust-body">'+
+                '<div class="stock-adjust-top"><div><div class="subtle stock-item-label">Item Name</div><strong>'+esc(item.name||'')+'</strong></div>'+
+                  '<div class="form-group adjustment-date-wrap"><label>Adjustment Date</label><input type="date" name="adjustment_date" value="'+today+'"></div>'+
+                '</div>'+
+                '<div class="stock-mode-switch" role="group" aria-label="Stock adjustment mode">'+
+                  '<button type="button" class="stock-mode active" data-mode="add">Add Stock</button><span class="switch-knob" aria-hidden="true"></span>'+
+                  '<button type="button" class="stock-mode" data-mode="reduce">Reduce Stock</button>'+
+                '</div>'+
+                '<input type="hidden" name="_csrf" value="'+esc(csrf)+'">'+
+                '<input type="hidden" name="action" value="adjust_stock">'+
+                '<input type="hidden" name="item_id" value="'+itemId+'">'+
+                '<input type="hidden" name="mode" id="stockMode" value="add">'+
+                '<div class="stock-adjust-grid">'+
+                  '<div class="form-group"><label>Total Qty</label><input class="stock-qty-input" type="number" step="0.01" min="0.01" name="quantity" required placeholder="Enter quantity"></div>'+
+                  '<div class="form-group"><label>Unit</label><input value="'+esc(item.unit_symbol||'')+'" disabled></div>'+
+                  '<div class="form-group"><label>At Price</label><input type="number" step="0.01" min="0" name="at_price" value="'+purchasePrice+'" placeholder="0.00"></div>'+
+                  '<div class="form-group details-field"><label>Details</label><input name="note" placeholder="Details"></div>'+
+                '</div>'+
+                '<div class="current-stock-strip"><span>Current Stock</span><strong>'+esc(qty(item.current_stock||0))+' '+esc(item.unit_symbol||'')+'</strong></div>'+
+              '</div>'+
+              '<div class="stock-adjust-footer"><button type="button" class="btn" data-adjust-cancel>Cancel</button><button type="submit" class="btn primary">Save</button></div>'+
+            '</form>'+
+          '</div>';
+        document.body.appendChild(backdrop);
+        backdrop.querySelector('[data-adjust-close]')?.addEventListener('click',()=>closeModal('adjustModal'));
+        backdrop.querySelector('[data-adjust-cancel]')?.addEventListener('click',()=>closeModal('adjustModal'));
+        backdrop.querySelectorAll('.stock-mode').forEach(button=>button.addEventListener('click',()=>setStockMode(button.dataset.mode||'add')));
+        backdrop.addEventListener('click',event=>{if(event.target===backdrop)closeModal('adjustModal');});
+        openModal('adjustModal');
+        return;
+      }
       if(modalId==='itemBundleModal'){
         const endpoint='<?=e(url('item-bundle-manage-api'))?>';
         const res=await fetch(endpoint+'?id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
