@@ -359,7 +359,7 @@ function delivery_challans_list(): void {
 .delivery-challan-amount-line span,.delivery-challan-amount-line strong{display:inline!important;margin:0!important;white-space:nowrap}
 .delivery-challan-item-amount{font-size:14px;color:#475569;font-weight:600}
 .delivery-challan-item-amount span,.delivery-challan-item-amount strong{font-size:14px;color:inherit;font-weight:600}
-.delivery-challan-grand-amount{margin-top:3px;font-size:12px;color:#159b70;font-weight:600}
+.delivery-challan-grand-amount{margin-top:4px;font-size:12px;color:#64748b}
 
 @media(max-width:700px){.delivery-filter-totals{grid-template-columns:1fr}.delivery-filter-total-card{padding:10px 12px}.delivery-filter-total-card strong{font-size:16px}} 
 @media(max-width:700px){.delivery-list-search{flex-wrap:wrap}.delivery-list-search .input{flex:1 1 100%}.delivery-challan-list-table{min-width:760px}}
