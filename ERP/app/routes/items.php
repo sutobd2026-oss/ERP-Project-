@@ -85,8 +85,20 @@ page_start('Items');
     if(isset($_GET['view']) && !isset($_GET['edit'])){
         $vid=(int)$_GET['view'];
         try{
-            $st=$pdo->prepare('SELECT i.*,c.name category_name,u.name unit_name,u.symbol unit_symbol,COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.company_id=i.company_id AND sm.item_id=i.id
-                         ),0) current_stock FROM items i LEFT JOIN categories c ON c.id=i.category_id LEFT JOIN units u ON u.id=i.unit_id WHERE i.id=? AND i.company_id=? LIMIT 1');
+            $st=$pdo->prepare('SELECT i.*,c.name category_name,u.name unit_name,u.symbol unit_symbol,
+                         COALESCE((SELECT SUM(sm.quantity) FROM stock_movements sm WHERE sm.company_id=i.company_id AND sm.item_id=i.id),0) current_stock,
+                         COALESCE((SELECT SUM(rti.qty)
+                           FROM transaction_items rti
+                           JOIN transactions rt ON rt.id=rti.transaction_id AND rt.company_id=i.company_id
+                           WHERE rti.item_id=i.id AND rt.txn_type="delivery_challan"
+                             AND rt.deleted_at IS NULL
+                             AND LOWER(COALESCE(rt.status,"")) NOT IN ("cancelled","deleted","converted")
+                             AND (rti.deleted_at IS NULL OR rti.deleted_at="0000-00-00 00:00:00")
+                             AND NOT EXISTS (SELECT 1 FROM transaction_links rtl
+                               WHERE rtl.company_id=rt.company_id
+                                 AND rtl.from_transaction_id=rt.id AND rtl.relation_type="challan_to_sale")
+                         ),0) reserve_qty
+                         FROM items i LEFT JOIN categories c ON c.id=i.category_id LEFT JOIN units u ON u.id=i.unit_id WHERE i.id=? AND i.company_id=? LIMIT 1');
             $st->execute([$vid,$cid]);$selected=$st->fetch()?:null;
             if($selected && $selected['item_type']==='product') $selected['bundle_components']=bundle_components_for_parent($pdo,$cid,(int)$selected['id']);
         }catch(Throwable $e){ error_log('Items selected view failed: '.$e->getMessage()); $selected=null; }
@@ -655,42 +667,73 @@ page_start('Items');
           $txRows=[];
           try{
             if(($selected['item_type']??'product')==='service'){
-              $tx=$pdo->prepare('SELECT t.id source_transaction_id,NULL stock_movement_id,NULL raw_transaction_id,t.txn_date,t.txn_type,t.document_no,t.deleted_at,ti.qty,ti.unit_price,CASE WHEN t.deleted_at IS NULL THEN t.status ELSE "deleted" END status,p.name party_name
-                FROM transaction_items ti
-                JOIN transactions t ON t.id=ti.transaction_id
-                LEFT JOIN parties p ON p.id=t.party_id
-                WHERE ti.item_id=? AND t.company_id=?
-                ORDER BY t.txn_date DESC,t.id DESC LIMIT 200');
+              $tx=$pdo->prepare('SELECT
+                   CASE WHEN t.txn_type IN ("sale","purchase") THEN t.id ELSE NULL END source_transaction_id,
+                   NULL stock_movement_id,
+                   CASE WHEN t.txn_type NOT IN ("sale","purchase") THEN t.id ELSE NULL END raw_transaction_id,
+                   CASE WHEN t.txn_date IS NULL OR t.txn_date="0000-00-00 00:00:00" THEN t.created_at
+                        WHEN TIME(t.txn_date)="00:00:00" AND t.created_at IS NOT NULL THEN t.created_at
+                        ELSE t.txn_date END txn_date,
+                   t.txn_type,t.document_no,t.deleted_at,ti.qty,ti.unit_price,
+                   CASE WHEN t.deleted_at IS NOT NULL THEN "deleted" ELSE COALESCE(t.status,"Final") END status,
+                   p.name party_name
+                 FROM transaction_items ti
+                 JOIN transactions t ON t.id=ti.transaction_id
+                 LEFT JOIN parties p ON p.id=t.party_id
+                 WHERE ti.item_id=? AND t.company_id=?
+                 ORDER BY txn_date DESC,t.id DESC LIMIT 200');
               $tx->execute([$selected['id'],$cid]);
             }else{
               $tx=$pdo->prepare('SELECT
-                  CASE WHEN t.txn_type IN ("sale","purchase") THEN t.id ELSE NULL END source_transaction_id,
-                  CASE WHEN sm.transaction_id IS NULL THEN sm.id ELSE NULL END stock_movement_id,
-                  sm.transaction_id raw_transaction_id,
-                  sm.movement_date txn_date,
-                  COALESCE(t.txn_type,sm.movement_type) txn_type,
-                  COALESCE(NULLIF(t.document_no,""),CONCAT("STK-",sm.id)) document_no,
-                  t.deleted_at,
-                  sm.quantity qty,
-                  COALESCE(sm.unit_price,i.purchase_price) unit_price,
-                  CASE
-                    WHEN t.id IS NULL AND sm.transaction_id IS NOT NULL THEN "unlinked"
-                    WHEN t.deleted_at IS NOT NULL THEN "deleted"
-                    ELSE COALESCE(t.status,"Final")
-                  END status,
-                  COALESCE(p.name,NULLIF(sm.note,""),CASE sm.movement_type
-                    WHEN "manual_add" THEN "Stock Adjustment (Add)"
-                    WHEN "manual_reduce" THEN "Stock Adjustment (Reduce)"
-                    WHEN "opening_adjustment" THEN "Opening Stock Adjustment"
-                    ELSE REPLACE(sm.movement_type,"_"," ")
-                  END) party_name
-                FROM stock_movements sm
-                JOIN items i ON i.id=sm.item_id
-                LEFT JOIN transactions t ON t.id=sm.transaction_id AND t.company_id=sm.company_id
-                LEFT JOIN parties p ON p.id=t.party_id
-                WHERE sm.item_id=? AND sm.company_id=?
-                ORDER BY sm.movement_date DESC,sm.id DESC LIMIT 200');
-              $tx->execute([$selected['id'],$cid]);
+                   CASE WHEN t.txn_type IN ("sale","purchase") THEN t.id ELSE NULL END source_transaction_id,
+                   CASE WHEN sm.transaction_id IS NULL THEN sm.id ELSE NULL END stock_movement_id,
+                   sm.transaction_id raw_transaction_id,
+                   CASE WHEN t.txn_date IS NULL OR t.txn_date="0000-00-00 00:00:00" THEN COALESCE(t.created_at,sm.movement_date)
+                        WHEN TIME(t.txn_date)="00:00:00" AND t.created_at IS NOT NULL THEN t.created_at
+                        ELSE t.txn_date END txn_date,
+                   COALESCE(t.txn_type,sm.movement_type) txn_type,
+                   COALESCE(NULLIF(t.document_no,""),CONCAT("STK-",sm.id)) document_no,
+                   t.deleted_at,
+                   sm.quantity qty,
+                   COALESCE((SELECT ti.unit_price FROM transaction_items ti
+                     WHERE ti.transaction_id=sm.transaction_id AND ti.item_id=sm.item_id
+                     ORDER BY ti.id LIMIT 1),sm.unit_price,i.purchase_price) unit_price,
+                   CASE
+                     WHEN t.id IS NULL AND sm.transaction_id IS NOT NULL THEN "unlinked"
+                     WHEN t.deleted_at IS NOT NULL THEN "deleted"
+                     ELSE COALESCE(t.status,"Final")
+                   END status,
+                   COALESCE(p.name,NULLIF(sm.note,""),CASE sm.movement_type
+                     WHEN "manual_add" THEN "Stock Adjustment (Add)"
+                     WHEN "manual_reduce" THEN "Stock Adjustment (Reduce)"
+                     WHEN "opening_adjustment" THEN "Opening Stock Adjustment"
+                     WHEN "opening_stock" THEN "Opening Stock"
+                     WHEN "reversal" THEN "Stock Reversal"
+                     ELSE REPLACE(sm.movement_type,"_"," ")
+                   END) party_name
+                 FROM stock_movements sm
+                 JOIN items i ON i.id=sm.item_id
+                 LEFT JOIN transactions t ON t.id=sm.transaction_id AND t.company_id=sm.company_id
+                 LEFT JOIN parties p ON p.id=t.party_id
+                 WHERE sm.item_id=? AND sm.company_id=?
+                 UNION ALL
+                 SELECT
+                   NULL source_transaction_id,
+                   NULL stock_movement_id,
+                   t.id raw_transaction_id,
+                   CASE WHEN t.txn_date IS NULL OR t.txn_date="0000-00-00 00:00:00" THEN t.created_at
+                        WHEN TIME(t.txn_date)="00:00:00" AND t.created_at IS NOT NULL THEN t.created_at
+                        ELSE t.txn_date END txn_date,
+                   t.txn_type,t.document_no,t.deleted_at,
+                   ti.qty qty,ti.unit_price unit_price,
+                   CASE WHEN t.deleted_at IS NOT NULL THEN "deleted" ELSE COALESCE(t.status,"Final") END status,
+                   COALESCE(p.name,"Delivery Challan") party_name
+                 FROM transactions t
+                 JOIN transaction_items ti ON ti.transaction_id=t.id
+                 LEFT JOIN parties p ON p.id=t.party_id
+                 WHERE ti.item_id=? AND t.company_id=? AND t.txn_type="delivery_challan"
+                 ORDER BY txn_date DESC,raw_transaction_id DESC LIMIT 200');
+              $tx->execute([$selected['id'],$cid,$selected['id'],$cid]);
             }
             $txRows=$tx->fetchAll();
           }catch(Throwable $e){ error_log('Items transaction panel failed: '.$e->getMessage()); $txRows=[]; }
@@ -714,6 +757,8 @@ page_start('Items');
               </div>
               <div class="item-info-value-v237"><span>SALE PRICE:</span> <b><?=money((float)$selected['sale_price'])?></b></div>
               <div class="item-info-value-v237 stock-right"><span>STOCK QUANTITY:</span> <b class="<?=((float)$selected['current_stock']<0)?'negative-value':'positive-value'?>"><?= $selected['item_type']==='service' ? '—' : qty((float)$selected['current_stock']) ?></b></div>
+              <div class="item-info-value-v237"><span>RESERVE QUANTITY:</span> <b><?= $selected['item_type']==='service' ? '—' : qty((float)($selected['reserve_qty']??0)) ?></b></div>
+              <div class="item-info-value-v237 stock-right"><span>AVAILABLE FOR SALE:</span> <b class="<?=(((float)$selected['current_stock']-(float)($selected['reserve_qty']??0))<0)?'negative-value':'positive-value'?>"><?= $selected['item_type']==='service' ? '—' : qty((float)$selected['current_stock']-(float)($selected['reserve_qty']??0)) ?></b></div>
               <div class="item-info-value-v237"><span>PURCHASE PRICE:</span> <b><?=money((float)$selected['purchase_price'])?></b></div>
               <div class="item-info-value-v237 stock-right"><span>STOCK VALUE:</span> <b><?=money($selected['item_type']==='service'?0:(float)$selected['purchase_price']*(float)$selected['current_stock'])?></b></div>
             </div>
@@ -725,7 +770,7 @@ page_start('Items');
           <?php endif; ?>
           <div class="item-transactions panel">
             <div class="panel-head"><h2>TRANSACTIONS</h2><div class="tx-tools"><input class="input" id="itemTxSearch" placeholder="⌕ Search"><span class="export-icon">▣</span></div></div>
-            <div class="table-wrap"><table><thead><tr><th></th><th>TYPE</th><th>NO</th><th>NAME</th><th>DATE</th><th>QUANTITY</th><th>PRICE/UNIT</th><th>STATUS</th><th></th></tr></thead><tbody><?php foreach($txRows as $r): $tt=$r['txn_type']; $typeLabel=['sale'=>'Sale','purchase'=>'Purchase','sale_return'=>'Sale Return','purchase_return'=>'Purchase Return','reversal'=>'Stock Reversal','manual_add'=>'Stock Adjustment','manual_reduce'=>'Stock Adjustment','opening_adjustment'=>'Opening Stock Adjustment','opening_stock'=>'Opening Stock'][$tt]??ucwords(str_replace('_',' ',$tt)); $doc=(string)($r['document_no']??''); $docLink=''; if($tt==='sale' && !empty($r['source_transaction_id'])) $docLink=url('sales?view='.(int)$r['source_transaction_id']); elseif($tt==='purchase' && !empty($r['source_transaction_id'])) $docLink=url('purchase?view='.(int)$r['source_transaction_id']); $displayNo=$doc!==''?$doc:'—'; $displayName=(string)($r['party_name']??''); if($displayName==='') $displayName=$typeLabel; ?><tr><td><span class="tx-dot"></span></td><td><?=e($typeLabel)?></td><td><?php if($docLink):?><a class="tx-doc-link" href="<?=e($docLink)?>"><?=e($displayNo)?></a><?php else:?><?=e($displayNo)?><?php endif;?></td><td><?=e($displayName)?></td><td><?=e(!empty($r['txn_date'])?date('d/m/Y',strtotime($r['txn_date'])):'—')?></td><td><?=qty((float)$r['qty'])?> <?=e($selected['unit_symbol']??'')?></td><td><?=money((float)$r['unit_price'])?></td><td><span class="tx-status"><?=e(ucfirst($r['status']))?></span></td><td class="tx-more" style="width:52px;min-width:52px;text-align:center;position:relative;overflow:visible!important;">
+            <div class="table-wrap"><table><thead><tr><th>DATE &amp; TIME</th><th>TYPE / NO</th><th>NAME</th><th>QUANTITY</th><th>PRICE/UNIT</th><th>STATUS</th><th></th></tr></thead><tbody><?php foreach($txRows as $r): $tt=$r['txn_type']; $typeLabel=['sale'=>'Sale','purchase'=>'Purchase','sale_return'=>'Sale Return','purchase_return'=>'Purchase Return','delivery_challan'=>'Delivery Challan','reversal'=>'Stock Reversal','manual_add'=>'Stock Adjustment','manual_reduce'=>'Stock Adjustment','opening_adjustment'=>'Opening Stock Adjustment','opening_stock'=>'Opening Stock'][$tt]??ucwords(str_replace('_',' ',$tt)); $doc=(string)($r['document_no']??''); $docLink=''; if($tt==='sale' && !empty($r['source_transaction_id'])) $docLink=url('sales?view='.(int)$r['source_transaction_id']); elseif($tt==='purchase' && !empty($r['source_transaction_id'])) $docLink=url('purchase?view='.(int)$r['source_transaction_id']); $displayNo=$doc!==''?$doc:'—'; $displayName=(string)($r['party_name']??''); if($displayName==='') $displayName=$typeLabel; ?><tr><td><?=e(!empty($r['txn_date'])?date('d/m/Y h:i A',strtotime($r['txn_date'])):'—')?></td><td><?=e($typeLabel)?> <?php if($docLink):?><a class="tx-doc-link" href="<?=e($docLink)?>"><?=e($displayNo)?></a><?php else:?><?=e($displayNo)?><?php endif;?></td><td><?=e($displayName)?></td><td><?=qty((float)$r['qty'])?> <?=e($selected['unit_symbol']??'')?></td><td><?=money((float)$r['unit_price'])?></td><td><span class="tx-status"><?=e(ucfirst($r['status']))?></span></td><td class="tx-more" style="width:52px;min-width:52px;text-align:center;position:relative;overflow:visible!important;">
 <?php $isDocTx=in_array($tt,['sale','purchase'],true)&&!empty($r['source_transaction_id']); $isDeletedDocTx=$isDocTx&&!empty($r['deleted_at']); $isLinkedOtherDoc=!empty($r['raw_transaction_id'])&&!$isDocTx; $isSystemStockMove=$tt==='reversal'; $sourceRoute=$tt==='sale'?'sales':'purchase'; ?>
 <?php if($isDeletedDocTx): ?>
 <span class="subtle" title="This document is in Recycle Bin">Deleted</span>
@@ -748,7 +793,7 @@ style="width:32px;height:32px;padding:0;border:1px solid #cfd8e3;background:#fff
 <?php endif; ?>
 </div>
 <?php endif; ?>
-</td></tr><?php endforeach;if(!$txRows):?><tr><td colspan="9" class="subtle">No transactions for this item yet.</td></tr><?php endif;?></tbody></table></div>
+</td></tr><?php endforeach;if(!$txRows):?><tr><td colspan="7" class="subtle">No transactions for this item yet.</td></tr><?php endif;?></tbody></table></div>
           </div>
           <div class="modal-backdrop" id="adjustModal" onclick="if(event.target===this)closeModal('adjustModal')"><div class="stock-adjust-dialog"><div class="stock-adjust-head"><h2>Stock Adjustment</h2><button class="close" type="button" onclick="closeModal('adjustModal')">×</button></div><form method="post" id="stockAdjustForm"><div class="stock-adjust-body"><div class="stock-adjust-top"><div><div class="subtle stock-item-label">Item Name</div><strong><?=e($selected['name'])?></strong></div><div class="form-group adjustment-date-wrap"><label>Adjustment Date</label><input type="date" name="adjustment_date" value="<?=date('Y-m-d')?>"></div></div><div class="stock-mode-switch" role="group" aria-label="Stock adjustment mode"><button type="button" class="stock-mode active" data-mode="add" onclick="setStockMode('add')">Add Stock</button><span class="switch-knob" aria-hidden="true"></span><button type="button" class="stock-mode" data-mode="reduce" onclick="setStockMode('reduce')">Reduce Stock</button></div><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="action" value="adjust_stock"><input type="hidden" name="item_id" value="<?=$selected['id']?>"><input type="hidden" name="mode" id="stockMode" value="add"><div class="stock-adjust-grid"><div class="form-group"><label>Total Qty</label><input class="stock-qty-input" type="number" step="0.01" min="0.01" name="quantity" required placeholder="Enter quantity"></div><div class="form-group"><label>Unit</label><input value="<?=e($selected['unit_symbol']??'')?>" disabled></div><div class="form-group"><label>At Price</label><input type="number" step="0.01" min="0" name="at_price" value="<?=e($selected['purchase_price'])?>" placeholder="0.00"></div><div class="form-group details-field"><label>Details</label><input name="note" placeholder="Details"></div></div><div class="current-stock-strip"><span>Current Stock</span><strong><?=qty((float)$selected['current_stock'])?> <?=e($selected['unit_symbol']??'')?></strong></div></div><div class="stock-adjust-footer"><button type="button" class="btn" onclick="closeModal('adjustModal')">Cancel</button><button type="submit" class="btn primary">Save</button></div></form></div></div><?php
         else:
@@ -953,7 +998,7 @@ window.SutoTxV72=(function(){
   const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
   const money=v=>'৳'+Number(v||0).toLocaleString('en-BD',{minimumFractionDigits:2,maximumFractionDigits:2});
   const qty=v=>Number(v||0).toLocaleString('en-BD',{minimumFractionDigits:0,maximumFractionDigits:3});
-  const dt=v=>{const d=new Date(String(v||'').replace(' ','T'));return Number.isNaN(d.getTime())?String(v||'').slice(0,10):String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();};
+  const dt=v=>{const raw=String(v||'');if(!raw)return'—';const d=new Date(raw.includes('T')?raw:raw.replace(' ','T'));if(Number.isNaN(d.getTime()))return raw;const date=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();const h=d.getHours(),time=String(h%12||12).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' '+(h>=12?'PM':'AM');return date+' '+time;};
   const tab=()=>new URLSearchParams(location.search).get('tab')||'products';
 
   function activeRow(id){
@@ -963,12 +1008,12 @@ window.SutoTxV72=(function(){
   function render(d){
     const i=d.item||{}, b=d.bundle_components||[], tx=d.transactions||[];
     activeRow(i.id);
-    const stock=Number(i.current_stock||0), sv=i.item_type==='service'?0:Number(i.purchase_price||0)*stock;
-    let h='<div class="item-detail-card panel"><div class="item-detail-top"><div><h2>'+esc(i.name)+' <span class="item-share">↗</span></h2><div class="item-subline">'+esc(i.code||i.barcode||'')+'</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+(i.barcode?'<span class="subtle">Barcode: <b>'+esc(i.barcode)+'</b></span>':'')+'<a class="btn" href="<?=e(url('item-ledger'))?>?item='+i.id+'">ITEM STOCK LEDGER</a>'+(i.item_type==='product'?'<button type="button" class="btn primary" onclick="senseLoadItemDialog(\'view\','+i.id+',\'itemBundleModal\')">Manage Bundle</button>':'')+'<button type="button" class="btn" onclick="senseLoadItemDialog(\'view\','+i.id+',\'itemNoteModal\')">'+(String(i.item_note||'').trim()?'Edit Note':'+ Add Note')+'</button><button type="button" class="btn primary adjust-btn" onclick="senseLoadItemDialog(\'view\','+i.id+',\'adjustModal\')">☷ ADJUST ITEM</button></div></div><div class="item-price-grid item-info-grid-v237"><div class="item-inline-meta-row-v237"><span><strong>DESCRIPTION:</strong> '+(i.description?esc(i.description):'—')+'</span><span><strong>WARRANTY:</strong> '+esc(i.warranty||'—')+'</span><span><strong>LOCATION:</strong> '+esc(i.location||'—')+'</span>'+(i.item_note?'<span class="item-note-inline-v238"><strong>NOTE:</strong> '+esc(i.item_note)+'</span>':'')+'</div><div class="item-info-value-v237"><span>SALE PRICE:</span> <b>'+money(i.sale_price)+'</b></div><div class="item-info-value-v237 stock-right"><span>STOCK QUANTITY:</span> <b class="'+(stock<0?'negative-value':'positive-value')+'">'+(i.item_type==='service'?'—':qty(stock))+'</b></div><div class="item-info-value-v237"><span>PURCHASE PRICE:</span> <b>'+money(i.purchase_price)+'</b></div><div class="item-info-value-v237 stock-right"><span>STOCK VALUE:</span> <b>'+money(sv)+'</b></div></div></div>';
+    const stock=Number(i.current_stock||0), reserved=Number(i.reserve_qty||0), available=stock-reserved, sv=i.item_type==='service'?0:Number(i.purchase_price||0)*stock;
+    let h='<div class="item-detail-card panel"><div class="item-detail-top"><div><h2>'+esc(i.name)+' <span class="item-share">↗</span></h2><div class="item-subline">'+esc(i.code||i.barcode||'')+'</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+(i.barcode?'<span class="subtle">Barcode: <b>'+esc(i.barcode)+'</b></span>':'')+'<a class="btn" href="<?=e(url('item-ledger'))?>?item='+i.id+'">ITEM STOCK LEDGER</a>'+(i.item_type==='product'?'<button type="button" class="btn primary" onclick="senseLoadItemDialog(\'view\','+i.id+',\'itemBundleModal\')">Manage Bundle</button>':'')+'<button type="button" class="btn" onclick="senseLoadItemDialog(\'view\','+i.id+',\'itemNoteModal\')">'+(String(i.item_note||'').trim()?'Edit Note':'+ Add Note')+'</button><button type="button" class="btn primary adjust-btn" onclick="senseLoadItemDialog(\'view\','+i.id+',\'adjustModal\')">☷ ADJUST ITEM</button></div></div><div class="item-price-grid item-info-grid-v237"><div class="item-inline-meta-row-v237"><span><strong>DESCRIPTION:</strong> '+(i.description?esc(i.description):'—')+'</span><span><strong>WARRANTY:</strong> '+esc(i.warranty||'—')+'</span><span><strong>LOCATION:</strong> '+esc(i.location||'—')+'</span>'+(i.item_note?'<span class="item-note-inline-v238"><strong>NOTE:</strong> '+esc(i.item_note)+'</span>':'')+'</div><div class="item-info-value-v237"><span>SALE PRICE:</span> <b>'+money(i.sale_price)+'</b></div><div class="item-info-value-v237 stock-right"><span>STOCK QUANTITY:</span> <b class="'+(stock<0?'negative-value':'positive-value')+'">'+(i.item_type==='service'?'—':qty(stock))+'</b></div><div class="item-info-value-v237"><span>RESERVE QUANTITY:</span> <b>'+(i.item_type==='service'?'—':qty(reserved))+'</b></div><div class="item-info-value-v237 stock-right"><span>AVAILABLE FOR SALE:</span> <b class="'+(available<0?'negative-value':'positive-value')+'">'+(i.item_type==='service'?'—':qty(available))+'</b></div><div class="item-info-value-v237"><span>PURCHASE PRICE:</span> <b>'+money(i.purchase_price)+'</b></div><div class="item-info-value-v237 stock-right"><span>STOCK VALUE:</span> <b>'+money(sv)+'</b></div></div></div>';
     if(i.item_type==='product'&&b.length){h+='<div class="panel item-bundle-card" style="margin-top:10px"><div class="panel-head"><div><h2>BUNDLE / INCLUDED ITEMS</h2><span class="subtle">Included items are added with the configured unit price and quantity.</span></div></div><div class="table-wrap"><table><thead><tr><th>ITEM</th><th>PRICE/UNIT</th><th>QTY</th></tr></thead><tbody>'+b.map(x=>'<tr><td>└─ '+esc(x.name)+'</td><td>'+money(x.unit_price)+'</td><td>'+qty(x.quantity)+' '+esc(x.unit_symbol||'')+'</td></tr>').join('')+'</tbody></table></div></div>';}
-    h+='<div class="item-transactions panel"><div class="panel-head"><h2>TRANSACTIONS</h2><div class="tx-tools"><input class="input" id="itemTxSearchAjax" placeholder="⌕ Search"><span class="export-icon">▣</span></div></div><div class="table-wrap"><table><thead><tr><th></th><th>TYPE</th><th>NO</th><th>NAME</th><th>DATE</th><th>QUANTITY</th><th>PRICE/UNIT</th><th>STATUS</th><th></th></tr></thead><tbody>';
-     if(tx.length) tx.forEach(x=>{const t=String(x.txn_type||''),label=({sale:'Sale',purchase:'Purchase',sale_return:'Sale Return',purchase_return:'Purchase Return',reversal:'Stock Reversal',payment_in:'Payment In',payment_out:'Payment Out',manual_add:'Stock Adjustment',manual_reduce:'Stock Adjustment',opening_stock:'Opening Stock',opening_adjustment:'Opening Stock Adjustment'})[t]||t.replace(/_/g,' '),sid=Number(x.source_transaction_id||0),stockId=Number(x.stock_movement_id||0),doc=x.document_no||'—',docUrl=t==='sale'&&sid?'<?=e(url('sales'))?>?view='+sid:t==='purchase'&&sid?'<?=e(url('purchase'))?>?view='+sid:'',sourceRoute=t==='sale'?'sales':'purchase',editRoute=t==='sale'?'sale-new':'purchase-new',isDocTx=(t==='sale'||t==='purchase')&&sid>0,isDeletedDocTx=isDocTx&&!!x.deleted_at,isSystemMove=t==='reversal',isLinkedMove=!!x.raw_transaction_id&&!isDocTx,txViewUrl=isDocTx?(editRoute+'?edit='+sid):(base+'?tab='+encodeURIComponent(tab())+'&view='+encodeURIComponent(i.id)+(stockId?'&stock_view='+encodeURIComponent(stockId):'')),txDeleteAction=isDocTx?sourceRoute:(base+'?tab='+encodeURIComponent(tab())+'&view='+encodeURIComponent(i.id)),txDeleteFields=isDocTx?'<input type="hidden" name="action" value="delete"><input type="hidden" name="transaction_id" value="'+sid+'">':'<input type="hidden" name="item_tx_action" value="delete_stock"><input type="hidden" name="item_id" value="'+i.id+'"><input type="hidden" name="stock_id" value="'+stockId+'">',menu=(isDeletedDocTx?'<span class="subtle" title="This document is in Recycle Bin">Deleted</span>':isSystemMove?'<span class="subtle" title="System-generated stock reversal">System</span>':isLinkedMove?'<span class="subtle" title="Linked to a transaction">Linked</span>':'<button type="button" aria-label="Transaction actions" aria-expanded="false" onclick="return SutoTxV72.toggle(this,event)" style="width:32px;height:32px;padding:0;border:1px solid #cfd8e3;background:#fff!important;color:#334155;border-radius:7px;cursor:pointer;font-size:18px;line-height:30px;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.08);">⋮</button><div class="tx-action-menu-v72" hidden style="position:fixed;display:none;min-width:165px;padding:6px;background:#fff!important;color:#1f2937!important;border:1px solid #dbe3ee;border-radius:9px;box-shadow:0 14px 36px rgba(15,23,42,.18);z-index:2147483647;"><a href="'+esc(txViewUrl)+'" style="display:block;width:100%;box-sizing:border-box;padding:9px 11px;border-radius:6px;background:#fff!important;color:#1f2937!important;text-decoration:none;">View/Edit</a><form method="post" action="'+esc(txDeleteAction)+'" style="margin:0" onsubmit="return confirm(\'Delete this transaction? It will move to Recycle Bin.\');"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>">'+txDeleteFields+'<button type="submit" style="display:block;width:100%;box-sizing:border-box;padding:9px 11px;border:0;border-radius:6px;background:#fff!important;color:#1f2937!important;text-align:left;cursor:pointer;">Delete</button></form></div>'); h+='<tr><td><span class="tx-dot"></span></td><td>'+esc(label)+'</td><td>'+(docUrl?'<a class="tx-doc-link" href="'+esc(docUrl)+'">'+esc(doc)+'</a>':esc(doc))+'</td><td>'+esc(x.party_name||label)+'</td><td>'+dt(x.txn_date)+'</td><td>'+qty(x.qty)+' '+esc(i.unit_symbol||'')+'</td><td>'+money(x.unit_price)+'</td><td><span class="tx-status">'+esc(x.status||'')+'</span></td><td class="tx-more" style="width:52px;text-align:center">'+menu+'</td></tr>';});
-    else h+='<tr><td colspan="9" class="subtle">No transactions for this item yet.</td></tr>';
+    h+='<div class="item-transactions panel"><div class="panel-head"><h2>TRANSACTIONS</h2><div class="tx-tools"><input class="input" id="itemTxSearchAjax" placeholder="⌕ Search"><span class="export-icon">▣</span></div></div><div class="table-wrap"><table><thead><tr><th>DATE &amp; TIME</th><th>TYPE / NO</th><th>NAME</th><th>QUANTITY</th><th>PRICE/UNIT</th><th>STATUS</th><th></th></tr></thead><tbody>';
+     if(tx.length) tx.forEach(x=>{const t=String(x.txn_type||''),label=({sale:'Sale',purchase:'Purchase',sale_return:'Sale Return',purchase_return:'Purchase Return',reversal:'Stock Reversal',payment_in:'Payment In',payment_out:'Payment Out',manual_add:'Stock Adjustment',manual_reduce:'Stock Adjustment',opening_stock:'Opening Stock',opening_adjustment:'Opening Stock Adjustment',delivery_challan:'Delivery Challan'})[t]||t.replace(/_/g,' '),sid=Number(x.source_transaction_id||0),stockId=Number(x.stock_movement_id||0),doc=x.document_no||'—',docUrl=t==='sale'&&sid?'<?=e(url('sales'))?>?view='+sid:t==='purchase'&&sid?'<?=e(url('purchase'))?>?view='+sid:'',sourceRoute=t==='sale'?'sales':'purchase',editRoute=t==='sale'?'sale-new':'purchase-new',isDocTx=(t==='sale'||t==='purchase')&&sid>0,isDeletedDocTx=isDocTx&&!!x.deleted_at,isSystemMove=t==='reversal',isLinkedMove=!!x.raw_transaction_id&&!isDocTx,txViewUrl=isDocTx?(editRoute+'?edit='+sid):(base+'?tab='+encodeURIComponent(tab())+'&view='+encodeURIComponent(i.id)+(stockId?'&stock_view='+encodeURIComponent(stockId):'')),txDeleteAction=isDocTx?sourceRoute:(base+'?tab='+encodeURIComponent(tab())+'&view='+encodeURIComponent(i.id)),txDeleteFields=isDocTx?'<input type="hidden" name="action" value="delete"><input type="hidden" name="transaction_id" value="'+sid+'">':'<input type="hidden" name="item_tx_action" value="delete_stock"><input type="hidden" name="item_id" value="'+i.id+'"><input type="hidden" name="stock_id" value="'+stockId+'">',menu=(isDeletedDocTx?'<span class="subtle" title="This document is in Recycle Bin">Deleted</span>':isSystemMove?'<span class="subtle" title="System-generated stock reversal">System</span>':isLinkedMove?'<span class="subtle" title="Linked to a transaction">Linked</span>':'<button type="button" aria-label="Transaction actions" aria-expanded="false" onclick="return SutoTxV72.toggle(this,event)" style="width:32px;height:32px;padding:0;border:1px solid #cfd8e3;background:#fff!important;color:#334155;border-radius:7px;cursor:pointer;font-size:18px;line-height:30px;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.08);">⋮</button><div class="tx-action-menu-v72" hidden style="position:fixed;display:none;min-width:165px;padding:6px;background:#fff!important;color:#1f2937!important;border:1px solid #dbe3ee;border-radius:9px;box-shadow:0 14px 36px rgba(15,23,42,.18);z-index:2147483647;"><a href="'+esc(txViewUrl)+'" style="display:block;width:100%;box-sizing:border-box;padding:9px 11px;border-radius:6px;background:#fff!important;color:#1f2937!important;text-decoration:none;">View/Edit</a><form method="post" action="'+esc(txDeleteAction)+'" style="margin:0" onsubmit="return confirm(\'Delete this transaction? It will move to Recycle Bin.\');"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>">'+txDeleteFields+'<button type="submit" style="display:block;width:100%;box-sizing:border-box;padding:9px 11px;border:0;border-radius:6px;background:#fff!important;color:#1f2937!important;text-align:left;cursor:pointer;">Delete</button></form></div>'); h+='<tr><td>'+dt(x.txn_date)+'</td><td>'+esc(label)+' '+(docUrl?'<a class="tx-doc-link" href="'+esc(docUrl)+'">'+esc(doc)+'</a>':esc(doc))+'</td><td>'+esc(x.party_name||label)+'</td><td>'+qty(x.qty)+' '+esc(i.unit_symbol||'')+'</td><td>'+money(x.unit_price)+'</td><td><span class="tx-status">'+esc(x.status||'')+'</span></td><td class="tx-more" style="width:52px;text-align:center">'+menu+'</td></tr>';});
+    else h+='<tr><td colspan="7" class="subtle">No transactions for this item yet.</td></tr>';
     h+='</tbody></table></div></div>';
     detail.innerHTML=h; localStorage.setItem('sense.selectedItem',JSON.stringify({id:Number(i.id),tab:tab()}));
     try{const u=new URL(location.href);u.searchParams.delete('view');u.searchParams.delete('edit');u.searchParams.delete('stock_view');history.replaceState({},'',u.pathname+(u.search?'?'+u.searchParams.toString():''));}catch(_){}
