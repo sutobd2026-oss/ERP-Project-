@@ -111,7 +111,7 @@
 .item-master-list{max-height:calc(100vh - 235px);overflow-y:auto;background:#fff}
 .item-master-row{display:grid!important;grid-template-columns:minmax(0,1fr) 55px 24px;align-items:center;gap:5px;padding:12px 10px!important;min-height:41px;width:100%!important;border:0!important;border-bottom:1px solid #eef1f4!important;border-radius:0!important;background:#fff!important;box-sizing:border-box;text-decoration:none}
 .item-master-row:hover,.item-master-row.selected{background:#cfe7f5!important}
-.item-master-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4e5966;font-size:13px}
+
 .item-master-qty{text-align:right;color:#e64b55;font-size:12px;font-weight:600}
 .item-master-qty.neg{color:#ef4444}
 .item-master-menu{text-align:center;color:#586573;font-size:20px;line-height:1}
@@ -119,9 +119,9 @@
 .item-detail-area{min-width:0}
 .item-detail-card{padding:14px 10px 12px;border-radius:0;border-color:#cbd5df;box-shadow:none;background:#fff}
 .item-detail-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.item-detail-top h2{margin:0;color:#394451;font-size:15px;font-weight:600}
+.item-detail-top h2{margin:0;color:#394451;font-size:14px;font-weight:600}
 .item-share{font-size:18px;margin-left:4px;color:#3f4d59}
-.item-subline{font-size:11px;color:#9aa3ad;margin-top:4px}
+.item-subline{font-size:12px;color:#9aa3ad;margin-top:4px}
 .adjust-btn{font-size:11px;border-radius:5px;padding:8px 12px}
 /* Item detail action buttons: same compact shape as Adjust Item.
    Only Adjust Item stays filled blue; ledger/bundle/note remain white. */
@@ -131,7 +131,7 @@
   min-height:30px!important;
   padding:0 11px!important;
   border-radius:5px!important;
-  font-size:11px!important;
+  font-size:14px!important;
   line-height:1!important;
   box-sizing:border-box!important;
   box-shadow:0 1px 2px rgba(15,23,42,.06)!important;
@@ -184,7 +184,7 @@
 /* v47 Item row action alignment fix */
 .item-master-row{position:relative;display:grid!important;grid-template-columns:minmax(0,1fr) 62px 34px!important;align-items:center;gap:6px;padding:9px 10px!important;min-height:46px;}
 .item-master-main{min-width:0;display:flex;flex-direction:column;justify-content:center;text-decoration:none;color:inherit;}
-.item-master-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#4e5966;font-size:13px;}
+
 .item-master-meta{display:block;font-size:10px;color:#9aa3ad;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .item-master-qty{text-align:right;font-size:12px;font-weight:700;color:#ef4444;font-variant-numeric:tabular-nums;}
 .item-master-qty.pos,.item-master-qty.positive{color:#16803a!important;}
@@ -1770,7 +1770,7 @@ html,body,button,input,select,textarea{font-family:"Roboto",Arial,sans-serif!imp
 }
 .item-inline-meta-row-v237 strong{
   color:#66717d!important;
-  font-size:10px!important;
+  font-size:12px!important;
   letter-spacing:.02em!important;
 }
 .item-info-value-v237{
@@ -1828,12 +1828,13 @@ html,body,button,input,select,textarea{font-family:"Roboto",Arial,sans-serif!imp
 /* v239: polish item list/detail spacing after selection fix. */
 .items-workspace{grid-template-columns:320px minmax(0,1fr)!important;gap:8px!important;}
 .item-master-main{min-width:0!important;overflow:hidden!important;}
-.item-master-name{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:normal!important;line-height:1.35!important;}
+
 .item-master-meta{max-width:100%!important;}
 .item-master-row{grid-template-columns:minmax(0,1fr) 58px 32px!important;min-height:50px!important;padding:9px 10px!important;}
 .item-detail-card{padding:16px!important;}
 .item-info-grid-v237{row-gap:10px!important;}
-@media(max-width:900px){.items-workspace{grid-template-columns:1fr!important}.item-master-name{display:block!important;white-space:nowrap!important;-webkit-line-clamp:initial!important;}}
+@media(max-width:900px){.items-workspace{grid-template-columns:1fr!important}
+                        .item-master-name{display:block!important;white-space:nowrap!important;-webkit-line-clamp:initial!important;}}
 
 /* v241: Item master-detail visual language matched to the working Parties page. */
 .items-shell{
@@ -1963,7 +1964,7 @@ html,body,button,input,select,textarea{font-family:"Roboto",Arial,sans-serif!imp
 }
 .item-detail-top h2{
   margin:0!important;
-  font-size:17px!important;
+  font-size:16px!important;
   color:#27313f!important;
 }
 .item-subline{
@@ -2031,8 +2032,8 @@ html,body,button,input,select,textarea{font-family:"Roboto",Arial,sans-serif!imp
 }
 
 /* v242: Item note badge in master list. */
-.item-note-list-v241{display:block!important;margin-top:4px!important;color:#8a5b00!important;font-size:10.5px!important;line-height:1.35!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:100%!important;}
-.item-note-list-v241 b{font-size:12px;letter-spacing:.02em!important;color:#a56b00!important;}
+.item-note-list-v241{display:block!important;margin-top:4px!important;color:red!important;font-size:12px!important;line-height:1.35!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:100%!important;}
+.item-note-list-v241 b{font-size:12px;letter-spacing:.02em!important}
 .item-master-row.selected .item-note-list-v241{color:#805a00!important;}
 
 /* v160: Settings navigation stays visible below the global top bar while scrolling. */
