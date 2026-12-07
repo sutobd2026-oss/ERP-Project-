@@ -133,7 +133,11 @@ if($route==='payment-in'){
       <?php $renderPaymentRows=$editPayments?:[null]; foreach($renderPaymentRows as $payRow): $payMethod=(string)($payRow['method']??'cash'); ?>
       <div class="payment-line"><select name="pay_method[]" onchange="togglePaymentFields(this)"><?=payment_select_options($bankRows,$payMethod,(string)($payRow['account_name']??''))?></select><input type="date" name="pay_cheque_date[]" class="pay-cheque-date" value="<?=e((string)($payRow['cheque_date']??''))?>" <?=$payMethod==='cheque'?'':'style="display:none"'?>><input name="pay_ref[]" placeholder="Reference / Cheque No." value="<?=e((string)($payRow['reference_no']??''))?>"><input type="number" min="0" step="0.01" name="pay_amount[]" value="<?=e((string)($payRow['amount']??'0'))?>" placeholder="Amount"><div class="payment-current-balance-v252" aria-live="polite" style="grid-column:1/-1;font-size:12px;color:#64748b;margin-top:-3px;">Balance after this payment: —</div></div>
       <?php endforeach; ?>
-    </div><button type="button" class="btn" onclick="addPayment()">+ Add Payment</button></div><div class="grid2" style="margin-top:12px"><div class="form-group"><label>Notes</label><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($editTx['notes']??''))?></textarea></div><div class="metric-card"><div class="label">Total Received</div><div class="value" id="receivedPreview">৳0.00</div></div></div><div class="form-footer" style="margin:0 -16px -16px"><a class="btn" href="<?=e(url('payment-in'))?>">Cancel</a><button class="btn primary"><?=$editTx?'Update Payment-In':'Save Payment-In'?></button></div></form></div>
+    </div><button type="button" class="btn" onclick="addPayment()">+ Add Payment</button>
+    <section class="payment-balance-summary-v253" id="paymentBalanceSummary" aria-live="polite">
+      <div class="payment-balance-summary-heading">BALANCE AFTER RECEIPT</div>
+      <div class="payment-balance-summary-items"><span>Enter an amount to calculate the balance.</span></div>
+    </section></div><div class="grid2" style="margin-top:12px"><div class="form-group"><label>Notes</label><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($editTx['notes']??''))?></textarea></div><div class="metric-card"><div class="label">Total Received</div><div class="value" id="receivedPreview">৳0.00</div></div></div><div class="form-footer" style="margin:0 -16px -16px"><a class="btn" href="<?=e(url('payment-in'))?>">Cancel</a><button class="btn primary"><?=$editTx?'Update Payment-In':'Save Payment-In'?></button></div></form></div>
     <?php endif; ?>
     <?php if(!$showNewPayment): ?>
     <div class="panel payment-in-list-panel" style="margin-top:0">
@@ -157,7 +161,13 @@ if($route==='payment-in'){
         </div></td></tr><?php endforeach;if(!$rows):?><tr><td colspan="6" class="subtle">No payment-in transactions yet.</td></tr><?php endif;?><tr id="paymentInNoSearchResults" hidden><td colspan="6" class="subtle">No matching Payment-In transactions found.</td></tr></tbody></table></div></div>
     <?php endif; ?>
     <style>
-      .payment-current-balance-v252{grid-column:1/-1!important;padding:5px 8px;border-radius:5px;background:#f8fafc;font-size:12px!important;color:#64748b;line-height:1.35}
+      .payment-current-balance-v252{display:block!important;grid-column:1/-1!important;width:100%;box-sizing:border-box;padding:5px 8px;border-radius:5px;background:#f8fafc;font-size:12px!important;color:#64748b;line-height:1.35}
+      .payment-balance-summary-v253{margin-top:12px;padding:12px 14px;border:1px solid #dce6ef;border-left:4px solid #16a36a;border-radius:7px;background:#f7fafc}
+      .payment-balance-summary-heading{font-size:11px;font-weight:800;letter-spacing:.45px;color:#526174;margin-bottom:8px}
+      .payment-balance-summary-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+      .payment-balance-summary-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;background:#fff;border:1px solid #e7edf3;border-radius:5px;font-size:12px}
+      .payment-balance-summary-item strong{font-size:13px;color:#14845f;white-space:nowrap}
+      .payment-balance-summary-item strong.is-negative{color:#b4232f}
       .payment-current-balance-v252.is-negative{color:#b4232f!important;background:#fff1f2}
       .payment-in-list-head{gap:16px;flex-wrap:wrap}
       .payment-in-list-tools{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:1 1 380px;min-width:0}
@@ -175,11 +185,14 @@ if($route==='payment-in'){
     }
     const baseBalances=<?=json_encode($paymentBalanceDefaults,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>||{};
     function refreshPaymentBalances(){
-      const running=Object.assign({},baseBalances);
+      const running=Object.assign({},baseBalances),labels={};
       document.querySelectorAll('#paymentRows .payment-line').forEach(row=>{
-        const method=row.querySelector('select[name="pay_method[]"]')?.value||'cash';
+        const select=row.querySelector('select[name="pay_method[]"]');
+        const method=select?.value||'cash';
         const amount=Math.max(0,parseFloat(row.querySelector('input[name="pay_amount[]"]')?.value||0)||0);
         const after=Number(running[method]??0)+amount;
+        const optionLabel=select?.selectedOptions?.[0]?.textContent?.trim()||'';
+        labels[method]=method==='cash'?'Cash In Hand':(method==='cheque'?'Cheque / Clearing':optionLabel);
         const output=row.querySelector('.payment-current-balance-v252');
         if(output){
           const label=method==='cash'?'Cash balance after this entry':(method==='cheque'?'Cheque / Clearing balance after this entry':'Bank balance after this entry');
@@ -188,6 +201,19 @@ if($route==='payment-in'){
         }
         running[method]=after;
       });
+      const summary=document.querySelector('#paymentBalanceSummary .payment-balance-summary-items');
+      if(summary){
+        summary.replaceChildren();
+        const used=[...new Set(document.querySelectorAll('#paymentRows select[name="pay_method[]"]'))].map(s=>s.value||'cash');
+        used.forEach(method=>{
+          const item=document.createElement('div');item.className='payment-balance-summary-item';
+          const label=document.createElement('span');label.textContent=labels[method]||method;
+          const value=document.createElement('strong');const balance=Number(running[method]??0);
+          value.textContent='৳'+balance.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+          value.classList.toggle('is-negative',balance< -0.0001);
+          item.append(label,value);summary.append(item);
+        });
+      }
     }
     const paymentRowsWrap=document.getElementById('paymentRows');
     paymentRowsWrap?.addEventListener('input',event=>{
@@ -241,6 +267,70 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
             $purposeSt->execute([(int)($u['company_id']??0),(int)($tx['id']??0)]);
             $purposeLabel=trim((string)($purposeSt->fetchColumn()?:''));
         } catch(Throwable $ignored) {}
+    }
+
+    // Calculate the balance for each account touched by this receipt/payment,
+    // including this transaction and excluding any transactions posted later.
+    $paymentBalanceRows=[];
+    try {
+        $txnId=(int)($tx['id']??0);
+        $txnTs=strtotime((string)($tx['txn_date']??''));
+        if($txnId>0 && $txnTs!==false) {
+            $cutoff=date('Y-m-d H:i:s',$txnTs);
+            $cutoffDate=date('Y-m-d',$txnTs);
+            $cashOpeningSt=db()->prepare('SELECT COALESCE((SELECT opening_balance FROM cash_accounts WHERE company_id=? AND active=1 LIMIT 1),0)');
+            $cashOpeningSt->execute([$companyId]);
+            $cashOpening=(float)$cashOpeningSt->fetchColumn();
+
+            $balanceForAccount=function(string $accountCondition,array $accountArgs,float $opening=0.0) use($companyId,$txnId,$cutoff,$cutoffDate): float {
+                $sql='SELECT COALESCE(SUM(le.debit-le.credit),0)
+                    FROM ledger_entries le
+                    LEFT JOIN transactions bt ON bt.id=le.transaction_id AND bt.company_id=le.company_id
+                    WHERE le.company_id=? AND '.$accountCondition.'
+                      AND (
+                        (le.transaction_id IS NULL AND le.entry_date<=?)
+                        OR
+                        (bt.id IS NOT NULL AND bt.deleted_at IS NULL
+                         AND (bt.txn_date<? OR (bt.txn_date=? AND bt.id<=?)))
+                      )';
+                $st=db()->prepare($sql);
+                $st->execute(array_merge([$companyId],$accountArgs,[$cutoffDate,$cutoff,$cutoff,$txnId]));
+                return round($opening+(float)$st->fetchColumn(),2);
+            };
+
+            foreach($payments as $payment) {
+                $method=(string)($payment['method']??'');
+                $account=trim((string)($payment['account_name']??''));
+                if($method==='cash') {
+                    $key='cash';
+                    if(isset($paymentBalanceRows[$key]))continue;
+                    $paymentBalanceRows[$key]=[
+                        'label'=>'Cash In Hand',
+                        'balance'=>$balanceForAccount('le.account_code IN ("1000","1100")',[],$cashOpening)
+                    ];
+                } elseif($method==='cheque') {
+                    $key='cheque';
+                    if(isset($paymentBalanceRows[$key]))continue;
+                    $paymentBalanceRows[$key]=[
+                        'label'=>'Cheque / Clearing',
+                        'balance'=>$balanceForAccount('le.account_code="1020"',[])
+                    ];
+                } elseif($method==='bank' && $account!=='') {
+                    $key='bank:'.$account;
+                    if(isset($paymentBalanceRows[$key]))continue;
+                    $bankOpeningSt=db()->prepare('SELECT COALESCE(opening_balance,0) FROM bank_accounts WHERE company_id=? AND name=? ORDER BY active DESC,id DESC LIMIT 1');
+                    $bankOpeningSt->execute([$companyId,$account]);
+                    $bankOpening=(float)$bankOpeningSt->fetchColumn();
+                    $paymentBalanceRows[$key]=[
+                        'label'=>'Bank - '.$account,
+                        'balance'=>$balanceForAccount('le.account_code="1010" AND le.account_name=?', ['Bank - '.$account],$bankOpening)
+                    ];
+                }
+            }
+        }
+    } catch(Throwable $balanceError) {
+        error_log('Payment document balance display failed: '.$balanceError->getMessage());
+        $paymentBalanceRows=[];
     }
     ?>
     <style>
@@ -387,6 +477,17 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
           </tbody>
           <tfoot><tr><td colspan="5" style="text-align:right">TOTAL <?=e($isIn?'RECEIVED':'PAID')?></td><td class="amount"><?=e(money($amount))?></td></tr></tfoot>
         </table>
+        <?php if($paymentBalanceRows): ?>
+          <h2 class="payment-doc-section-title"><?=e($isIn?'BALANCE AFTER RECEIPT':'BALANCE AFTER PAYMENT')?></h2>
+          <table class="payment-doc-table payment-doc-balance-table">
+            <thead><tr><th>ACCOUNT</th><th class="amount">BALANCE AFTER THIS TRANSACTION</th></tr></thead>
+            <tbody>
+              <?php foreach($paymentBalanceRows as $balanceRow): ?>
+                <tr><td><?=e($balanceRow['label'])?></td><td class="amount"><?=e(money((float)$balanceRow['balance']))?></td></tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        <?php endif; ?>
         <?php if($notes!==''): ?>
           <section class="payment-doc-notes"><div class="payment-doc-label">NOTE</div><div class="payment-doc-notes-text"><?=e($notes)?></div></section>
         <?php endif; ?>
@@ -1063,7 +1164,11 @@ if($route==='payment-out'){
     </select></div>
     <div class="subtle" id="partyDue" style="margin-top:6px">Select a party to see available payment purpose and due information.</div></div><div><div class="form-group"><label>Payment Number</label><input name="document_no" value="<?=e((string)($editTx['document_no']??''))?>" placeholder="Auto: PO-01"></div><div class="form-group"><label>Date*</label><input type="date" name="txn_date" value="<?=e($editTx?date('Y-m-d',strtotime((string)$editTx['txn_date'])):date('Y-m-d'))?>" required></div></div><div class="entry-right"><div class="right-card"><div class="title">CURRENT DUE</div><div class="value" id="currentDue">৳0.00</div></div></div></div>
     <div class="payment-box"><div class="panel-head"><h2>Payment Methods</h2><span class="subtle">Split one payment across multiple methods</span></div><div id="paymentRows"><?php $renderOutPaymentRows=$editPayments?:[null]; foreach($renderOutPaymentRows as $payRow): $payMethod=(string)($payRow['method']??'cash'); ?>
-      <div class="payment-line"><select name="pay_method[]" onchange="togglePaymentFields(this)"><?=payment_select_options($bankRows,$payMethod,(string)($payRow['account_name']??''))?></select><input type="date" name="pay_cheque_date[]" class="pay-cheque-date" value="<?=e((string)($payRow['cheque_date']??''))?>" <?=$payMethod==='cheque'?'':'style="display:none"'?>><input name="pay_ref[]" placeholder="Reference / Cheque No." value="<?=e((string)($payRow['reference_no']??''))?>"><input type="number" min="0" step="0.01" name="pay_amount[]" value="<?=e((string)($payRow['amount']??'0'))?>" placeholder="Amount"><div class="payment-current-balance-v252" aria-live="polite" style="grid-column:1/-1;font-size:12px;color:#64748b;margin-top:-3px;">Balance after this payment: —</div></div><?php endforeach; ?></div><button type="button" class="btn" onclick="addPayment()">+ Add Payment</button></div><div class="grid2" style="margin-top:12px"><div class="form-group"><label>Notes</label><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($editTx['notes']??''))?></textarea></div><div class="metric-card"><div class="label">Total Paid</div><div class="value" id="receivedPreview">৳0.00</div></div></div><div class="form-footer" style="margin:0 -16px -16px"><a class="btn" href="<?=e(url('payment-out'))?>">Cancel</a><button class="btn primary"><?=$editTx?'Update Payment-Out':'Save Payment-Out'?></button></div></form></div>
+      <div class="payment-line"><select name="pay_method[]" onchange="togglePaymentFields(this)"><?=payment_select_options($bankRows,$payMethod,(string)($payRow['account_name']??''))?></select><input type="date" name="pay_cheque_date[]" class="pay-cheque-date" value="<?=e((string)($payRow['cheque_date']??''))?>" <?=$payMethod==='cheque'?'':'style="display:none"'?>><input name="pay_ref[]" placeholder="Reference / Cheque No." value="<?=e((string)($payRow['reference_no']??''))?>"><input type="number" min="0" step="0.01" name="pay_amount[]" value="<?=e((string)($payRow['amount']??'0'))?>" placeholder="Amount"><div class="payment-current-balance-v252" aria-live="polite" style="grid-column:1/-1;font-size:12px;color:#64748b;margin-top:-3px;">Balance after this payment: —</div></div><?php endforeach; ?></div><button type="button" class="btn" onclick="addPayment()">+ Add Payment</button>
+    <section class="payment-balance-summary-v253" id="paymentBalanceSummary" aria-live="polite">
+      <div class="payment-balance-summary-heading">BALANCE AFTER PAYMENT</div>
+      <div class="payment-balance-summary-items"><span>Enter an amount to calculate the balance.</span></div>
+    </section></div><div class="grid2" style="margin-top:12px"><div class="form-group"><label>Notes</label><textarea name="notes" rows="3" placeholder="Add description"><?=e((string)($editTx['notes']??''))?></textarea></div><div class="metric-card"><div class="label">Total Paid</div><div class="value" id="receivedPreview">৳0.00</div></div></div><div class="form-footer" style="margin:0 -16px -16px"><a class="btn" href="<?=e(url('payment-out'))?>">Cancel</a><button class="btn primary"><?=$editTx?'Update Payment-Out':'Save Payment-Out'?></button></div></form></div>
     <?php endif; ?>
     <?php if(!$showNewPayment): ?>
     <div class="panel payment-out-list-panel" style="margin-top:0">
@@ -1087,7 +1192,13 @@ if($route==='payment-out'){
         </div></td></tr><?php endforeach;if(!$rows):?><tr><td colspan="6" class="subtle">No payment-out transactions yet.</td></tr><?php endif;?><tr id="paymentOutNoSearchResults" hidden><td colspan="6" class="subtle">No matching Payment-Out transactions found.</td></tr></tbody></table></div></div>
     <?php endif; ?>
     <style>
-      .payment-current-balance-v252{grid-column:1/-1!important;padding:5px 8px;border-radius:5px;background:#f8fafc;font-size:12px!important;color:#64748b;line-height:1.35}
+      .payment-current-balance-v252{display:block!important;grid-column:1/-1!important;width:100%;box-sizing:border-box;padding:5px 8px;border-radius:5px;background:#f8fafc;font-size:12px!important;color:#64748b;line-height:1.35}
+      .payment-balance-summary-v253{margin-top:12px;padding:12px 14px;border:1px solid #dce6ef;border-left:4px solid #16a36a;border-radius:7px;background:#f7fafc}
+      .payment-balance-summary-heading{font-size:11px;font-weight:800;letter-spacing:.45px;color:#526174;margin-bottom:8px}
+      .payment-balance-summary-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+      .payment-balance-summary-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;background:#fff;border:1px solid #e7edf3;border-radius:5px;font-size:12px}
+      .payment-balance-summary-item strong{font-size:13px;color:#14845f;white-space:nowrap}
+      .payment-balance-summary-item strong.is-negative{color:#b4232f}
       .payment-current-balance-v252.is-negative{color:#b4232f!important;background:#fff1f2}
       .payment-out-list-head{gap:16px;flex-wrap:wrap}
       .payment-out-list-tools{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:1 1 380px;min-width:0}
@@ -1105,11 +1216,14 @@ if($route==='payment-out'){
     }
     const baseBalances=<?=json_encode($paymentBalanceDefaults,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>||{};
     function refreshPaymentBalances(){
-      const running=Object.assign({},baseBalances);
+      const running=Object.assign({},baseBalances),labels={};
       document.querySelectorAll('#paymentRows .payment-line').forEach(row=>{
-        const method=row.querySelector('select[name="pay_method[]"]')?.value||'cash';
+        const select=row.querySelector('select[name="pay_method[]"]');
+        const method=select?.value||'cash';
         const amount=Math.max(0,parseFloat(row.querySelector('input[name="pay_amount[]"]')?.value||0)||0);
         const after=Number(running[method]??0)-amount;
+        const optionLabel=select?.selectedOptions?.[0]?.textContent?.trim()||'';
+        labels[method]=method==='cash'?'Cash In Hand':(method==='cheque'?'Cheque / Clearing':optionLabel);
         const output=row.querySelector('.payment-current-balance-v252');
         if(output){
           const label=method==='cash'?'Cash balance after this entry':(method==='cheque'?'Cheque / Clearing balance after this entry':'Bank balance after this entry');
@@ -1118,6 +1232,19 @@ if($route==='payment-out'){
         }
         running[method]=after;
       });
+      const summary=document.querySelector('#paymentBalanceSummary .payment-balance-summary-items');
+      if(summary){
+        summary.replaceChildren();
+        const used=[...new Set(document.querySelectorAll('#paymentRows select[name="pay_method[]"]'))].map(s=>s.value||'cash');
+        used.forEach(method=>{
+          const item=document.createElement('div');item.className='payment-balance-summary-item';
+          const label=document.createElement('span');label.textContent=labels[method]||method;
+          const value=document.createElement('strong');const balance=Number(running[method]??0);
+          value.textContent='৳'+balance.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+          value.classList.toggle('is-negative',balance< -0.0001);
+          item.append(label,value);summary.append(item);
+        });
+      }
     }
     const paymentRowsWrap=document.getElementById('paymentRows');
     paymentRowsWrap?.addEventListener('input',event=>{
