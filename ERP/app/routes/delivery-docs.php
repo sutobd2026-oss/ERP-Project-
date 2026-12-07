@@ -231,7 +231,6 @@ function delivery_challans_list(): void {
     page_start('Delivery Challans');
     ?>
     <div class="panel">
-      <div class="panel-head delivery-list-panel-head"><h2>TRANSACTIONS</h2><a class="btn primary delivery-add-challan-btn" href="<?=e(url('delivery-challan-new'))?>">⊕ Add Challan</a></div>
       <form method="get" action="<?=e(url('delivery-challans'))?>" class="delivery-filter-form">
         <div class="delivery-filter-date-group">
           <label class="delivery-filter-label">DATE RANGE</label>
@@ -265,6 +264,7 @@ function delivery_challans_list(): void {
         <div class="delivery-filter-actions">
           <button class="btn primary" type="submit">Apply Filter</button>
           <?php if($q!=='' || $activeFilterCount>0): ?><a class="btn" href="<?=e(url('delivery-challans'))?>">Reset</a><?php endif; ?>
+          <a class="btn primary delivery-add-challan-btn" href="<?=e(url('delivery-challan-new'))?>">⊕ Add Challan</a>
         </div>
       </form>
       <div class="delivery-filter-result-count"><?=count($rows)?> challan<?=count($rows)===1?'':'s'?> found<?=($q!==''||$activeFilterCount>0)?' with selected filters':''?></div>
@@ -320,8 +320,8 @@ function delivery_challans_list(): void {
       <?php endforeach; if(!$rows):?><tr><td colspan="6" class="subtle">No Delivery Challans found.</td></tr><?php endif; ?></tbody></table></div>
     </div>
     <style>
-.delivery-list-panel-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
 .delivery-add-challan-btn{white-space:nowrap;flex:0 0 auto}
+.delivery-filter-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:nowrap}
 .delivery-filter-form{display:grid;grid-template-columns:minmax(250px,1.5fr) minmax(150px,.8fr) minmax(150px,.8fr) minmax(190px,1fr) auto;gap:12px;align-items:end;padding:14px 0 10px;border-top:1px solid #edf1f5;border-bottom:1px solid #edf1f5}
 .delivery-filter-field{min-width:0;display:flex;flex-direction:column;gap:6px}
 .delivery-filter-label{font-size:10px;font-weight:800;letter-spacing:.04em;color:#64748b}
@@ -334,7 +334,7 @@ function delivery_challans_list(): void {
 .delivery-filter-actions .btn{white-space:nowrap}
 .delivery-filter-result-count{font-size:11px;color:#8491a1;padding:9px 0 2px}
 @media(max-width:1100px){.delivery-filter-form{grid-template-columns:repeat(2,minmax(0,1fr))}.delivery-filter-date-group{grid-column:1/2}.delivery-filter-actions{grid-column:1/-1}}
-@media(max-width:700px){.delivery-list-panel-head{align-items:flex-start}.delivery-filter-form{grid-template-columns:1fr}.delivery-filter-date-group,.delivery-filter-actions{grid-column:auto}.delivery-filter-date-fields{flex-wrap:nowrap}.delivery-filter-result-count{padding-top:10px}.delivery-challan-list-table{min-width:760px}}
+@media(max-width:700px){.delivery-filter-form{grid-template-columns:1fr}.delivery-filter-date-group,.delivery-filter-actions{grid-column:auto}.delivery-filter-actions{justify-content:flex-start;flex-wrap:wrap}.delivery-filter-date-fields{flex-wrap:nowrap}.delivery-filter-result-count{padding-top:10px}.delivery-challan-list-table{min-width:760px}}
 .delivery-challan-list-table .delivery-challan-date-cell,
 .delivery-challan-list-table .delivery-challan-number-cell,
 .delivery-challan-list-table .delivery-challan-status-cell{vertical-align:middle}
