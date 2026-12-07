@@ -343,7 +343,7 @@ function delivery_challans_list(): void {
 .delivery-challan-date-cell .delivery-challan-time{font-size:12px;font-weight:600;color:#334155;line-height:1.35;white-space:nowrap}
 .delivery-challan-date-cell .delivery-challan-date{font-size:12px;color:#64748b;line-height:1.35;white-space:nowrap;margin-top:2px}
 .delivery-challan-party-cell strong{display:block}
-.delivery-challan-party-cell small{display:block;font-size:11px;color:#64748b;margin-top:4px;white-space:nowrap}
+.delivery-challan-party-cell small{display:block;color:#64748b;margin-top:4px;white-space:nowrap}
 .delivery-challan-number-cell strong{display:block;font-size:13px;font-weight:600;color:#253247;white-space:nowrap}
 .delivery-challan-number-cell small{font-size:12px;color:#64748b;margin-top:4px;white-space:nowrap}
 .delivery-challan-status-cell .status{display:inline-flex}
