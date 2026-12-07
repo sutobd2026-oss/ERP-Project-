@@ -93,8 +93,7 @@ page_start('Items');
                            WHERE rti.item_id=i.id AND rt.txn_type="delivery_challan"
                              AND rt.deleted_at IS NULL
                              AND LOWER(COALESCE(rt.status,"")) NOT IN ("cancelled","deleted","converted")
-                             AND (rti.deleted_at IS NULL OR rti.deleted_at="0000-00-00 00:00:00")
-                             AND NOT EXISTS (SELECT 1 FROM transaction_links rtl
+                                            AND NOT EXISTS (SELECT 1 FROM transaction_links rtl
                                WHERE rtl.company_id=rt.company_id
                                  AND rtl.from_transaction_id=rt.id AND rtl.relation_type="challan_to_sale")
                          ),0) reserve_qty

@@ -148,7 +148,6 @@ if($route==='item-detail-api'){
               AND rt.txn_type="delivery_challan"
               AND rt.deleted_at IS NULL
               AND LOWER(COALESCE(rt.status,"")) NOT IN ("cancelled","deleted","converted")
-              AND (rti.deleted_at IS NULL OR rti.deleted_at="0000-00-00 00:00:00")
               AND NOT EXISTS (
                 SELECT 1 FROM transaction_links rtl
                 WHERE rtl.company_id=rt.company_id
