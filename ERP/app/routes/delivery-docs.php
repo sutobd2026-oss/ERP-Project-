@@ -321,19 +321,17 @@ function delivery_challans_list(): void {
     </div>
     <style>
 .delivery-add-challan-btn{white-space:nowrap;flex:0 0 auto}
-.delivery-filter-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:nowrap}
-.delivery-filter-form{display:grid;grid-template-columns:minmax(250px,1.5fr) minmax(150px,.8fr) minmax(150px,.8fr) minmax(190px,1fr) auto;gap:12px;align-items:end;padding:14px 0 10px;border-top:1px solid #edf1f5;border-bottom:1px solid #edf1f5}
-.delivery-filter-field{min-width:0;display:flex;flex-direction:column;gap:6px}
+.delivery-filter-form{width:100%;box-sizing:border-box;display:grid;grid-template-columns:minmax(205px,1.25fr) minmax(130px,.8fr) minmax(130px,.8fr) minmax(150px,.95fr) max-content;gap:8px;align-items:end;padding:14px 0 10px;border-top:1px solid #edf1f5;border-bottom:1px solid #edf1f5}
+.delivery-filter-field,.delivery-filter-date-group{min-width:0;max-width:100%;display:flex;flex-direction:column;gap:6px}
 .delivery-filter-label{font-size:10px;font-weight:800;letter-spacing:.04em;color:#64748b}
-.delivery-filter-date-group{min-width:0;display:flex;flex-direction:column;gap:6px}
-.delivery-filter-date-fields{display:flex;align-items:center;gap:7px;min-width:0}
-.delivery-filter-date-fields .input{min-width:0;width:100%}
-.delivery-filter-date-fields span{font-size:11px;color:#8491a1}
-.delivery-filter-field .input{width:100%;min-width:0}
-.delivery-filter-actions{display:flex;align-items:center;gap:7px}
-.delivery-filter-actions .btn{white-space:nowrap}
+.delivery-filter-date-fields{display:flex;align-items:center;gap:5px;min-width:0;max-width:100%}
+.delivery-filter-date-fields .input{box-sizing:border-box;min-width:0;width:0;flex:1 1 0}
+.delivery-filter-date-fields span{flex:0 0 auto;font-size:10px;color:#8491a1}
+.delivery-filter-field .input{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+.delivery-filter-actions{min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:5px;flex-wrap:nowrap}
+.delivery-filter-actions .btn{box-sizing:border-box;flex:0 0 auto;white-space:nowrap;padding-left:9px;padding-right:9px;font-size:12px}
 .delivery-filter-result-count{font-size:11px;color:#8491a1;padding:9px 0 2px}
-@media(max-width:1100px){.delivery-filter-form{grid-template-columns:repeat(2,minmax(0,1fr))}.delivery-filter-date-group{grid-column:1/2}.delivery-filter-actions{grid-column:1/-1}}
+@media(max-width:1100px){.delivery-filter-form{grid-template-columns:repeat(2,minmax(0,1fr))}.delivery-filter-date-group{grid-column:1/2}.delivery-filter-actions{grid-column:1/-1;justify-content:flex-start}}
 @media(max-width:700px){.delivery-filter-form{grid-template-columns:1fr}.delivery-filter-date-group,.delivery-filter-actions{grid-column:auto}.delivery-filter-actions{justify-content:flex-start;flex-wrap:wrap}.delivery-filter-date-fields{flex-wrap:nowrap}.delivery-filter-result-count{padding-top:10px}.delivery-challan-list-table{min-width:760px}}
 .delivery-challan-list-table .delivery-challan-date-cell,
 .delivery-challan-list-table .delivery-challan-number-cell,
