@@ -386,10 +386,10 @@ function render_payment_document_v251(array $tx,array $payments,array $u,string 
         frame.setAttribute('aria-hidden','true');document.body.appendChild(frame);
         var doc=frame.contentDocument||frame.contentWindow.document;
         var links=Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(function(link){return link.outerHTML;}).join('');
-        var styles=Array.from(document.querySelectorAll('style')).map(function(style){return style.textContent||'';}).join('\\n');
+        var styles=Array.from(document.querySelectorAll('style')).map(function(style){return style.textContent||'';}).join('\n');
         var extra='@page{size:'+size+' portrait;margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important}.payment-doc-preview{margin:0!important;padding:0!important;background:#fff!important}.payment-doc-sheet{display:block!important;position:relative!important;width:'+(size==='A5'?'148mm':'210mm')+'!important;max-width:none!important;min-height:'+(size==='A5'?'210mm':'297mm')+'!important;margin:0!important;padding:'+(size==='A5'?'9mm':'12mm')+'!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important}.payment-doc-toolbar{display:none!important}';
         doc.open();
-        doc.write('<!doctype html><html><head><meta charset="utf-8">'+links+'<style>'+styles+'\\n'+extra+'</style></head><body><div class="payment-doc-preview">'+sheet.outerHTML+'</div></body></html>');
+        doc.write('<!doctype html><html><head><meta charset="utf-8">'+links+'<style>'+styles+'\n'+extra+'</style></head><body><div class="payment-doc-preview">'+sheet.outerHTML+'</div></body></html>');
         doc.close();
         setTimeout(function(){
           try{frame.contentWindow.focus();frame.contentWindow.print();}catch(e){}
