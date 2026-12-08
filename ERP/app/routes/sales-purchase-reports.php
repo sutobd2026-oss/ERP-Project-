@@ -540,30 +540,30 @@ function render_invoice_print_preview(array $tx,array $lines,array $payments,arr
       .sense-invoice-preview-sheet .sip-company-name{font-size:24px;font-weight:800;line-height:1.1;margin-bottom:5px}
       .sense-invoice-preview-sheet.paper-a5 .sip-company-name{font-size:18px}
       .sense-invoice-preview-sheet .sip-company-meta{font-size:10px;line-height:1.5;color:#64748b;white-space:pre-line;max-width:105mm}
-      .sense-invoice-preview-sheet.paper-a5 .sip-company-meta{font-size:8px;max-width:70mm}
+      .sense-invoice-preview-sheet.paper-a5 .sip-company-meta{font-size:12px;max-width:70mm}
       .sense-invoice-preview-sheet .sip-title{text-align:right;min-width:38mm}
       .sense-invoice-preview-sheet .sip-title h1{font-size:20px;line-height:1.1;margin:0 0 7px;font-weight:800}
       .sense-invoice-preview-sheet.paper-a5 .sip-title h1{font-size:15px}
       .sense-invoice-preview-sheet .sip-title .sip-docno{font-size:15px;font-weight:800}
       .sense-invoice-preview-sheet.paper-a5 .sip-title .sip-docno{font-size:12px}
       .sense-invoice-preview-sheet .sip-title .sip-date{margin-top:3px;color:#64748b;font-size:10px}
-      .sense-invoice-preview-sheet.paper-a5 .sip-title .sip-date{font-size:8px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-title .sip-date{font-size:12px}
       .sense-invoice-preview-sheet .sip-info-grid{display:grid;grid-template-columns:1.45fr 1fr 1fr;gap:9px;margin-bottom:14px}
       .sense-invoice-preview-sheet.paper-a5 .sip-info-grid{gap:6px;margin-bottom:9px}
       .sense-invoice-preview-sheet .sip-info-box{border:1px solid #dfe3e8;border-radius:7px;padding:9px 10px;min-height:46px;box-sizing:border-box}
       .sense-invoice-preview-sheet.paper-a5 .sip-info-box{padding:6px 7px;min-height:34px}
       .sense-invoice-preview-sheet .sip-label{font-size:8px;text-transform:uppercase;letter-spacing:.08em;color:#7b8794;margin-bottom:4px;font-weight:700}
-      .sense-invoice-preview-sheet.paper-a5 .sip-label{font-size:7px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-label{font-size:10px}
       .sense-invoice-preview-sheet .sip-value{font-weight:700;font-size:11px;line-height:1.35}
-      .sense-invoice-preview-sheet.paper-a5 .sip-value{font-size:9px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-value{font-size:14px}
       .sense-invoice-preview-sheet .sip-sub{font-size:9px;color:#64748b;margin-top:2px;line-height:1.35}
-      .sense-invoice-preview-sheet.paper-a5 .sip-sub{font-size:7.5px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-sub{font-size:10px}
       .sense-invoice-preview-sheet table{width:100%;border-collapse:collapse}
       .sense-invoice-preview-sheet .sip-items thead th{background:#f3f4f6;border-top:1px solid #dfe3e8;border-bottom:1px solid #dfe3e8;padding:8px 7px;font-size:8px;text-align:left;text-transform:uppercase;letter-spacing:.05em;color:#475569}
-      .sense-invoice-preview-sheet.paper-a5 .sip-items thead th{padding:6px 5px;font-size:6.5px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-items thead th{padding:6px 5px;font-size:10px}
       .sense-invoice-preview-sheet .sip-items tbody td{border-bottom:1px solid #e7eaee;padding:8px 7px;vertical-align:top;font-size:10px}
-      .sense-invoice-preview-sheet.paper-a5 .sip-items tbody td{padding:6px 5px;font-size:8px}
-      .sense-invoice-preview-sheet .sip-item-meta{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:3px}.sense-invoice-preview-sheet .sip-item-description{font-size:8px;line-height:1.35;color:#64748b;white-space:pre-line}.sense-invoice-preview-sheet .sip-item-warranty{font-size:8px;font-weight:700;color:#475569;white-space:nowrap}.sense-invoice-preview-sheet .sip-item-serials{margin-top:3px;font-size:8px;line-height:1.35;color:#334155;white-space:pre-wrap;overflow-wrap:anywhere}.sense-invoice-preview-sheet .sip-item-serials strong{font-weight:700}.sense-invoice-preview-sheet .sip-item-weight{margin-top:2px;font-size:8px;color:#64748b}.sense-invoice-preview-sheet.paper-a5 .sip-item-serials{font-size:7px}.sense-invoice-preview-sheet.paper-a5 .sip-item-description,.sense-invoice-preview-sheet.paper-a5 .sip-item-warranty,.sense-invoice-preview-sheet.paper-a5 .sip-item-weight{font-size:6.8px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-items tbody td{padding:6px 5px;font-size:14px}
+      .sense-invoice-preview-sheet .sip-item-meta{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:3px}.sense-invoice-preview-sheet .sip-item-description{font-size:8px;line-height:1.35;color:#64748b;white-space:pre-line}.sense-invoice-preview-sheet .sip-item-warranty{font-size:8px;font-weight:700;color:#475569;white-space:nowrap}.sense-invoice-preview-sheet .sip-item-serials{margin-top:3px;font-size:8px;line-height:1.35;color:#334155;white-space:pre-wrap;overflow-wrap:anywhere}.sense-invoice-preview-sheet .sip-item-serials strong{font-weight:700}.sense-invoice-preview-sheet .sip-item-weight{margin-top:2px;font-size:8px;color:#64748b}.sense-invoice-preview-sheet.paper-a5 .sip-item-serials{font-size:10px}.sense-invoice-preview-sheet.paper-a5 .sip-item-description,.sense-invoice-preview-sheet.paper-a5 .sip-item-warranty,.sense-invoice-preview-sheet.paper-a5 .sip-item-weight{font-size:10px}
       .sense-invoice-preview-sheet .num{text-align:right;white-space:nowrap}.sense-invoice-preview-sheet .sip-items thead th.num,.sense-invoice-preview-sheet .sip-items tbody td.num{text-align:right!important}
       .sense-invoice-preview-sheet .sip-bottom{display:grid;grid-template-columns:minmax(0,1fr) 74mm;gap:18px;margin-top:14px}
       .sense-invoice-preview-sheet.paper-a5 .sip-bottom{grid-template-columns:minmax(0,1fr) 54mm;gap:10px;margin-top:9px}
@@ -571,20 +571,20 @@ function render_invoice_print_preview(array $tx,array $lines,array $payments,arr
       .sense-invoice-preview-sheet.paper-a5 .sip-notes{font-size:7.5px}
       .sense-invoice-preview-sheet .sip-summary{border-top:1px solid #111827}
       .sense-invoice-preview-sheet .sip-summary-row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #e7eaee;font-size:10px}
-      .sense-invoice-preview-sheet.paper-a5 .sip-summary-row{padding:4px 0;font-size:8px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-summary-row{padding:4px 0;font-size:14px}
       .sense-invoice-preview-sheet .sip-summary-row.total{font-size:13px;font-weight:800;border-bottom:2px solid #111827;padding:8px 0}
-      .sense-invoice-preview-sheet.paper-a5 .sip-summary-row.total{font-size:10px;padding:6px 0}
+      .sense-invoice-preview-sheet.paper-a5 .sip-summary-row.total{font-size:14px;padding:6px 0}
       .sense-invoice-preview-sheet .sip-payment{margin-top:12px}
       .sense-invoice-preview-sheet .sip-payment-title{font-size:8px;font-weight:800;text-transform:uppercase;color:#64748b;letter-spacing:.06em;margin-bottom:4px}
-      .sense-invoice-preview-sheet.paper-a5 .sip-payment-title{font-size:7px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-payment-title{font-size:10px}
       .sense-invoice-preview-sheet .sip-payment-row{display:flex;justify-content:space-between;gap:10px;font-size:9px;padding:3px 0;color:#475569}
-      .sense-invoice-preview-sheet.paper-a5 .sip-payment-row{font-size:7.5px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-payment-row{font-size:10px}
       .sense-invoice-preview-sheet .sip-footer{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:34px}
       .sense-invoice-preview-sheet.paper-a5 .sip-footer{gap:20px;margin-top:22px}
       .sense-invoice-preview-sheet .sip-sign{padding-top:18px;border-top:1px solid #94a3b8;text-align:center;font-size:8px;color:#64748b}
-      .sense-invoice-preview-sheet.paper-a5 .sip-sign{padding-top:12px;font-size:6.5px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-sign{padding-top:12px;font-size:10px}
       .sense-invoice-preview-sheet .sip-thanks{text-align:center;margin-top:18px;font-size:8px;color:#94a3b8}
-      .sense-invoice-preview-sheet.paper-a5 .sip-thanks{margin-top:10px;font-size:6.5px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-thanks{margin-top:10px;font-size:10px}
       @media(max-width:800px){.sense-invoice-preview-overlay{padding:10px}.sense-invoice-preview-direct{padding-bottom:126px}.sense-invoice-preview-toolbar{align-items:flex-start;flex-direction:column;padding:9px 12px}.sense-invoice-preview-toolbar-left,.sense-invoice-preview-toolbar-right{width:100%;justify-content:flex-end}.sense-invoice-preview-direct .sense-invoice-preview-frame{padding-bottom:136px}}
       @media print{.sense-invoice-preview-overlay{display:none!important}.sense-invoice-preview-direct{background:#fff!important}.sense-invoice-preview-toolbar{display:none!important}.sense-invoice-preview-frame{padding:0!important;min-height:0!important}.sense-invoice-preview-sheet{box-shadow:none!important;margin:0!important}}
     .bundle-invoice-child td{border-top:0;color:#475569}.bundle-invoice-child td:nth-child(2){padding-left:18px;font-size:.96em}.bundle-invoice-child strong{font-weight:600}.bundle-invoice-child .num{white-space:nowrap}</style>
