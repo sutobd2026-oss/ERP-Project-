@@ -57,29 +57,29 @@ function render_delivery_challan_print_preview_direct(array $tx,array $lines,arr
       .sense-dc-preview-sheet .sdp-company-name{font-size:24px;font-weight:800;line-height:1.1;margin-bottom:5px}
       .sense-dc-preview-sheet.paper-a5 .sdp-company-name{font-size:18px}
       .sense-dc-preview-sheet .sdp-company-meta{font-size:10px;line-height:1.5;color:#64748b;white-space:pre-line;max-width:105mm}
-      .sense-dc-preview-sheet.paper-a5 .sdp-company-meta{font-size:9px;max-width:70mm}
+      .sense-dc-preview-sheet.paper-a5 .sdp-company-meta{font-size:12px;max-width:70mm}
       .sense-dc-preview-sheet .sdp-title{text-align:right;min-width:38mm}
       .sense-dc-preview-sheet .sdp-title h1{font-size:20px;line-height:1.1;margin:0 0 7px;font-weight:800}
       .sense-dc-preview-sheet.paper-a5 .sdp-title h1{font-size:15px}
       .sense-dc-preview-sheet .sdp-title .sdp-docno{font-size:15px;font-weight:800}
       .sense-dc-preview-sheet.paper-a5 .sdp-title .sdp-docno{font-size:12px}
       .sense-dc-preview-sheet .sdp-title .sdp-date{margin-top:3px;color:#64748b;font-size:10px}
-      .sense-dc-preview-sheet.paper-a5 .sdp-title .sdp-date{font-size:10px}
+      .sense-dc-preview-sheet.paper-a5 .sdp-title .sdp-date{font-size:12px}
       .sense-dc-preview-sheet .sdp-info-grid{display:grid;grid-template-columns:1.45fr 1fr 1fr;gap:9px;margin-bottom:14px}
       .sense-dc-preview-sheet.paper-a5 .sdp-info-grid{gap:6px;margin-bottom:9px}
       .sense-dc-preview-sheet .sdp-info-box{border:1px solid #dfe3e8;border-radius:7px;padding:9px 10px;min-height:46px;box-sizing:border-box}
       .sense-dc-preview-sheet.paper-a5 .sdp-info-box{padding:6px 7px;min-height:34px}
       .sense-dc-preview-sheet .sdp-label{font-size:8px;text-transform:uppercase;letter-spacing:.08em;color:#7b8794;margin-bottom:4px;font-weight:700}
-      .sense-dc-preview-sheet.paper-a5 .sdp-label{font-size:7px}
+      .sense-dc-preview-sheet.paper-a5 .sdp-label{font-size:10px}
       .sense-dc-preview-sheet .sdp-value{font-weight:700;font-size:11px;line-height:1.35}
-      .sense-dc-preview-sheet.paper-a5 .sdp-value{font-size:12px}
+      .sense-dc-preview-sheet.paper-a5 .sdp-value{font-size:14px}
       .sense-dc-preview-sheet .sdp-sub{font-size:9px;color:#64748b;margin-top:2px;line-height:1.35}
-      .sense-dc-preview-sheet.paper-a5 .sdp-sub{font-size:10px}
+      .sense-dc-preview-sheet.paper-a5 .sdp-sub{font-size:12px}
       .sense-dc-preview-sheet table{width:100%;border-collapse:collapse}
       .sense-dc-preview-sheet .sdp-items thead th{background:#f3f4f6;border-top:1px solid #dfe3e8;border-bottom:1px solid #dfe3e8;padding:8px 7px;font-size:8px;text-align:left;text-transform:uppercase;letter-spacing:.05em;color:#475569}
       .sense-dc-preview-sheet.paper-a5 .sdp-items thead th{padding:6px 5px;font-size:8px}
       .sense-dc-preview-sheet .sdp-items tbody td{border-bottom:1px solid #e7eaee;padding:8px 7px;vertical-align:top;font-size:10px}
-      .sense-dc-preview-sheet.paper-a5 .sdp-items tbody td{padding:6px 5px;font-size:10px}
+      .sense-dc-preview-sheet.paper-a5 .sdp-items tbody td{padding:6px 5px;font-size:14px}
       .sense-dc-preview-sheet .num{text-align:right;white-space:nowrap}
       .sense-dc-preview-sheet .sdp-bottom{display:grid;grid-template-columns:minmax(0,1fr) 74mm;gap:18px;margin-top:14px}
       .sense-dc-preview-sheet.paper-a5 .sdp-bottom{grid-template-columns:minmax(0,1fr) 54mm;gap:10px;margin-top:9px}
@@ -87,9 +87,9 @@ function render_delivery_challan_print_preview_direct(array $tx,array $lines,arr
       .sense-dc-preview-sheet.paper-a5 .sdp-notes{font-size:10px}
       .sense-dc-preview-sheet .sdp-summary{border-top:1px solid #111827}
       .sense-dc-preview-sheet .sdp-summary-row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #e7eaee;font-size:10px}
-      .sense-dc-preview-sheet.paper-a5 .sdp-summary-row{padding:4px 0;font-size:10px}
+      .sense-dc-preview-sheet.paper-a5 .sdp-summary-row{padding:4px 0;font-size:14px}
       .sense-dc-preview-sheet .sdp-summary-row.total{font-size:13px;font-weight:800;border-bottom:2px solid #111827;padding:8px 0}
-      .sense-dc-preview-sheet.paper-a5 .sdp-summary-row.total{font-size:10px;padding:6px 0}
+      .sense-dc-preview-sheet.paper-a5 .sdp-summary-row.total{font-size:14px;padding:6px 0}
       .sense-dc-preview-sheet .sdp-payment{margin-top:12px}
       .sense-dc-preview-sheet .sdp-payment-title{font-size:8px;font-weight:800;text-transform:uppercase;color:#64748b;letter-spacing:.06em;margin-bottom:4px}
       .sense-dc-preview-sheet.paper-a5 .sdp-payment-title{font-size:7px}
@@ -98,7 +98,7 @@ function render_delivery_challan_print_preview_direct(array $tx,array $lines,arr
       .sense-dc-preview-sheet .sdp-footer{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:34px}
       .sense-dc-preview-sheet.paper-a5 .sdp-footer{gap:20px;margin-top:22px}
       .sense-dc-preview-sheet .sdp-sign{padding-top:18px;border-top:1px solid #94a3b8;text-align:center;font-size:8px;color:#64748b}
-      .sense-dc-preview-sheet.paper-a5 .sdp-sign{padding-top:12px;font-size:6.5px}
+      .sense-dc-preview-sheet.paper-a5 .sdp-sign{padding-top:12px;font-size:10px}
       .sense-dc-preview-sheet .sdp-note{text-align:center;margin-top:18px;font-size:8px;color:#94a3b8}
       .sense-dc-preview-sheet.paper-a5 .sdp-note{margin-top:10px;font-size:6.5px}
       @media(max-width:800px){.sense-dc-preview-direct{padding-bottom:126px}.sense-dc-preview-toolbar{align-items:flex-start;flex-direction:column;padding:9px 12px}.sense-dc-preview-toolbar-left,.sense-dc-preview-toolbar-right{width:100%;justify-content:flex-end}.sense-dc-preview-frame{padding-bottom:136px}}
