@@ -531,7 +531,7 @@ function render_invoice_print_preview(array $tx,array $lines,array $payments,arr
       .sense-invoice-paper-btn.active{background:#111827;color:#fff;box-shadow:0 1px 4px rgba(15,23,42,.18)}
       .sense-invoice-default-label{font-size:12px;color:#64748b}
       .sense-invoice-preview-frame{display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:12px 4px 36px;min-height:calc(100vh - 100px);box-sizing:border-box}
-      .sense-invoice-preview-sheet{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 26px rgba(15,23,42,.28);box-sizing:border-box;color:#172033;font-family:Arial,Helvetica,sans-serif;padding:12mm;position:relative;transition:width .15s ease,min-height .15s ease,padding .15s ease;font-size:12px}
+      .sense-invoice-preview-sheet{width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 26px rgba(15,23,42,.28);box-sizing:border-box;color:#172033;padding:12mm;position:relative;transition:width .15s ease,min-height .15s ease,padding .15s ease;font-size:12px}
       .sense-invoice-preview-sheet.paper-a5{width:148mm;min-height:210mm;padding:9mm;font-size:10px}
       .sense-invoice-preview-sheet .sip-head{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #111827;padding-bottom:12px;margin-bottom:12px}
       .sense-invoice-preview-sheet .sip-brand{display:flex;gap:10px;align-items:flex-start;min-width:0}
