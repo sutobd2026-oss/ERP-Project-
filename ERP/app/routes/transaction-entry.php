@@ -808,7 +808,7 @@ function updatePrice(sel){
     const price=qs('.price',row),unit=qs('.unit-label',row),weightInput=qs('.item-weight-kg',row);
     const txType=document.body.dataset.txntype||'sale';
     if(price)price.value=(txType==='purchase'?opt.dataset.buy:opt.dataset.sale)||0;
-    if(row && txType==='sale')row.dataset.recalcAmountFromPrice='1';
+    if(row && (txType==='sale'||txType==='purchase'))row.dataset.recalcAmountFromPrice='1';
     if(unit)unit.textContent=opt.dataset.unit||'—';
     const selectedType=opt.dataset.type||'product';
     const selectedWeightGrams=selectedType==='service'?0:Math.max(0,Number(opt.dataset.weightGrams||0));
