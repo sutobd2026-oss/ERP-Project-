@@ -578,7 +578,7 @@ function render_invoice_print_preview(array $tx,array $lines,array $payments,arr
       .sense-invoice-preview-sheet .sip-payment-title{font-size:8px;font-weight:800;text-transform:uppercase;color:#64748b;letter-spacing:.06em;margin-bottom:4px}
       .sense-invoice-preview-sheet.paper-a5 .sip-payment-title{font-size:10px}
       .sense-invoice-preview-sheet .sip-payment-row{display:flex;justify-content:space-between;gap:10px;font-size:9px;padding:3px 0;color:#475569}
-      .sense-invoice-preview-sheet.paper-a5 .sip-payment-row{font-size:10px}
+      .sense-invoice-preview-sheet.paper-a5 .sip-payment-row{font-size:14px}
       .sense-invoice-preview-sheet .sip-footer{display:grid;grid-template-columns:1fr 1fr;gap:36px;margin-top:34px}
       .sense-invoice-preview-sheet.paper-a5 .sip-footer{gap:20px;margin-top:22px}
       .sense-invoice-preview-sheet .sip-sign{padding-top:18px;border-top:1px solid #94a3b8;text-align:center;font-size:8px;color:#64748b}
