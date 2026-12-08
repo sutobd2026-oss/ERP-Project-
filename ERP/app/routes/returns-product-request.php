@@ -77,7 +77,7 @@ function render_delivery_challan_print_preview_direct(array $tx,array $lines,arr
       .sense-dc-preview-sheet.paper-a5 .sdp-sub{font-size:12px}
       .sense-dc-preview-sheet table{width:100%;border-collapse:collapse}
       .sense-dc-preview-sheet .sdp-items thead th{background:#f3f4f6;border-top:1px solid #dfe3e8;border-bottom:1px solid #dfe3e8;padding:8px 7px;font-size:8px;text-align:left;text-transform:uppercase;letter-spacing:.05em;color:#475569}
-      .sense-dc-preview-sheet.paper-a5 .sdp-items thead th{padding:6px 5px;font-size:8px}
+      .sense-dc-preview-sheet.paper-a5 .sdp-items thead th{padding:6px 5px;font-size:10px}
       .sense-dc-preview-sheet .sdp-items tbody td{border-bottom:1px solid #e7eaee;padding:8px 7px;vertical-align:top;font-size:10px}
       .sense-dc-preview-sheet.paper-a5 .sdp-items tbody td{padding:6px 5px;font-size:14px}
       .sense-dc-preview-sheet .num{text-align:right;white-space:nowrap}
