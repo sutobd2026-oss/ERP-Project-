@@ -222,136 +222,218 @@ function sense_v203_deny(string $permission, string $message = ''): never {
     exit;
 }
 
-function sense_v203_enforce_permissions(): void {
-    $u = user();
-    if (!$u) return;
-    if (($u['role'] ?? '') === 'super_admin') return;
-
-    $route = sense_v203_route_path();
-    if ($route === '' || in_array($route, ['login','register','logout','platform-login','platform-logout','platform-control','platform-audit','accept-invite'], true)) return;
-
-    $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-    $query = $_GET;
-
-    // Team management is already restricted to Super Admin by the route itself.
-    if ($route === 'team') return;
-
-    // Explicit print/export actions.
-    if (!empty($query['print']) && !sense_has_permission_v203('print')) sense_v203_deny('print', 'You do not have permission to print documents.');
-    if (isset($query['export']) && !sense_has_permission_v203('export')) sense_v203_deny('export', 'You do not have permission to export data.');
-
-    if ($method === 'POST') {
-        $action = (string)($_POST['action'] ?? '');
-        $teamAction = (string)($_POST['team_action'] ?? '');
-
-        // Admin-only team actions are handled by require_super_admin().
-        if ($teamAction !== '') return;
-
-        // Destructive actions always require Delete.
-        $deleteActions = ['delete','delete_item','delete_category','delete_unit','delete_document','delete_product_request','delete_cash','delete_bank_account','delete_party','delete_stock','delete_transaction','recycle_delete'];
-        if (in_array($action, $deleteActions, true) || str_starts_with($action, 'delete_')) {
-            if (!sense_has_permission_v203('delete')) sense_v203_deny('delete');
-            return;
-        }
-
-        // Approval/workflow conversions require Approve.
-        if (str_contains($action, 'approve') || str_contains($action, 'convert') || $route === 'delivery-challans' && isset($_POST['convert'])) {
-            if (!sense_has_permission_v203('approve')) sense_v203_deny('approve');
-            return;
-        }
-
-        // Duplicate creates a new record.
-        if (in_array($action, ['duplicate','duplicate_cash','duplicate_document','duplicate_item','duplicate_party'], true) || str_starts_with($action, 'duplicate_')) {
-            if (!sense_has_permission_v203('add')) sense_v203_deny('add');
-            return;
-        }
-
-        // Known edit/update actions.
-        if (str_starts_with($action, 'update_') || str_starts_with($action, 'edit_')) {
-            if (!sense_has_permission_v203('edit')) sense_v203_deny('edit');
-            return;
-        }
-
-        if ($route === 'transaction-save') {
-            $isEdit = (int)($_POST['transaction_id'] ?? 0) > 0;
-            if (!sense_has_permission_v203($isEdit ? 'edit' : 'add')) sense_v203_deny($isEdit ? 'edit' : 'add');
-            return;
-        }
-
-        // Inline creation from transaction screens.
-        if (in_array($route, ['inline-party-create','inline-product-create'], true)) {
-            if (!sense_has_permission_v203('add')) sense_v203_deny('add');
-            return;
-        }
-
-        // Save/create actions. If an existing record id is present, treat it as Edit.
-        $saveActions = [
-            'save_item','save_category','save_unit','save_product_request','save_document',
-            'save_party','save_payment','save_expense','save_bank_account','save_loan',
-            'save_branch','save_warehouse','adjust_cash','bank_to_bank_transfer','company',
-            'features','numbering','tax','currency','branch','warehouse','print','generate_barcode',
-        ];
-        if (in_array($action, $saveActions, true) || ($action !== '' && (str_starts_with($action, 'save_') || str_starts_with($action, 'create_')))) {
-            $hasExistingId = false;
-            foreach (['id','item_id','party_id','transaction_id','entry_id','product_request_id','edit_id'] as $key) {
-                if ((int)($_POST[$key] ?? 0) > 0) { $hasExistingId = true; break; }
-            }
-            if (!sense_has_permission_v203($hasExistingId ? 'edit' : 'add')) sense_v203_deny($hasExistingId ? 'edit' : 'add');
-            return;
-        }
-
-        // Most remaining authenticated POSTs are data-creation forms (payments,
-        // expense entries, imports, etc.). Block them for View-only users.
-        $readOnlyPostRoutes = ['party-search-api','item-search-api','serial-search-api'];
-        if (!in_array($route, $readOnlyPostRoutes, true)) {
-            if (!sense_has_permission_v203('add')) sense_v203_deny('add');
-        }
-        return;
-    }
-
-    // GET route intent.
-    if (in_array($route, ['sale-new','purchase-new','product-request-new','expense-new'], true)) {
-        if (isset($query['edit'])) {
-            if (!sense_has_permission_v203('edit')) sense_v203_deny('edit');
-        } elseif (isset($query['view'])) {
-            if (!sense_has_permission_v203('view')) sense_v203_deny('view');
-        } else {
-            if (!sense_has_permission_v203('add')) sense_v203_deny('add');
-        }
-        return;
-    }
-
-    $editViewRoutes = ['parties','items','sales','purchase','delivery-challan-new'];
-    if (in_array($route, $editViewRoutes, true)) {
-        if (isset($query['edit'])) {
-            if (!sense_has_permission_v203('edit')) sense_v203_deny('edit');
-        } elseif (isset($query['duplicate'])) {
-            if (!sense_has_permission_v203('add')) sense_v203_deny('add');
-        } else {
-            if (!sense_has_permission_v203('view')) sense_v203_deny('view');
-        }
-        return;
-    }
-
-    // Document list/detail pages: view by default, edit/duplicate on query parameters.
-    $viewRoutes = [
-        'dashboard','transactions','payment-in','payment-out','reports','return-items','sale-return',
-        'purchase-return','delivery-challans','product-requests','quotations','sale-order','purchase-order',
-        'expense','cash','cheques','loans','bank-accounts','party-ledger','item-ledger','company-network',
-        'notifications','messages','support','recycle-bin','audit-log','barcode','bulk-update','export-items',
-        'import-items','import-parties','backup','financial-year','settings'
+function sense_permission_catalog_v261(): array {
+    return [
+        ['code'=>'dashboard','label'=>'Dashboard','actions'=>['view']],
+        ['code'=>'parties','label'=>'Parties & Ledgers','actions'=>['view','add','edit','delete','import','export']],
+        ['code'=>'items','label'=>'Items & Stock','actions'=>['view','add','edit','delete','adjust','manage','import','export','print']],
+        ['code'=>'sales','label'=>'Sales Invoices','actions'=>['view','add','edit','delete','print','export']],
+        ['code'=>'purchase','label'=>'Purchase Bills','actions'=>['view','add','edit','delete','print','export']],
+        ['code'=>'payment_in','label'=>'Payment In','actions'=>['view','add','edit','delete','print','export']],
+        ['code'=>'payment_out','label'=>'Payment Out','actions'=>['view','add','edit','delete','print','export']],
+        ['code'=>'delivery_challans','label'=>'Delivery Challans','actions'=>['view','add','edit','delete','print','approve']],
+        ['code'=>'quotations','label'=>'Quotations','actions'=>['view','add','edit','delete','print','approve']],
+        ['code'=>'sale_orders','label'=>'Sale Orders','actions'=>['view','add','edit','delete','print','approve']],
+        ['code'=>'purchase_orders','label'=>'Purchase Orders','actions'=>['view','add','edit','delete','print','approve']],
+        ['code'=>'product_requests','label'=>'Product Requests','actions'=>['view','add','edit','delete','approve']],
+        ['code'=>'returns','label'=>'Sales & Purchase Returns','actions'=>['view','add','edit','delete','print','approve']],
+        ['code'=>'expense','label'=>'Expenses','actions'=>['view','add','edit','delete','export']],
+        ['code'=>'cash','label'=>'Cash','actions'=>['view','add','edit','delete','export']],
+        ['code'=>'banking','label'=>'Bank Accounts, Cheques & Loans','actions'=>['view','add','edit','delete','approve','export']],
+        ['code'=>'reports','label'=>'Reports & Transactions','actions'=>['view','print','export']],
+        ['code'=>'messages','label'=>'Messages','actions'=>['view','add']],
+        ['code'=>'notifications','label'=>'Notifications','actions'=>['view']],
+        ['code'=>'company_network','label'=>'Company Network','actions'=>['view','add','edit','approve']],
+        ['code'=>'backup_restore','label'=>'Backup & Restore','actions'=>['view','backup','restore']],
+        ['code'=>'recycle_bin','label'=>'Recycle Bin','actions'=>['view','restore','delete']],
+        ['code'=>'audit_log','label'=>'Audit Log','actions'=>['view','export']],
+        ['code'=>'financial_year','label'=>'Financial Year','actions'=>['view','edit','approve']],
+        ['code'=>'settings','label'=>'Settings','actions'=>['view','edit']],
+        ['code'=>'support','label'=>'Support','actions'=>['view','add']],
     ];
-    if (in_array($route, $viewRoutes, true)) {
-        if (isset($query['edit'])) {
-            if (!sense_has_permission_v203('edit')) sense_v203_deny('edit');
-        } elseif (isset($query['duplicate'])) {
-            if (!sense_has_permission_v203('add')) sense_v203_deny('add');
-        } elseif ($route === 'delivery-challans' && isset($query['convert'])) {
-            if (!sense_has_permission_v203('approve')) sense_v203_deny('approve');
-        } elseif (!sense_has_permission_v203('view')) {
-            sense_v203_deny('view');
+}
+
+function sense_permission_action_labels_v261(): array {
+    return [
+        'view'=>'View','add'=>'Add','edit'=>'Edit','delete'=>'Delete',
+        'print'=>'Print','export'=>'Export','approve'=>'Approve / Convert',
+        'adjust'=>'Adjust Stock','manage'=>'Manage Bundle','import'=>'Import',
+        'backup'=>'Create Backup','restore'=>'Restore',
+    ];
+}
+
+/** Seed module permissions and migrate any old global permissions without reducing existing access. */
+function sense_ensure_module_permissions_v261(): void {
+    static $done=false;
+    if($done)return;
+    $done=true;
+    $u=user();
+    if(!$u)return;
+    $cid=(int)($u['company_id']??0);
+    if($cid<=0)return;
+    $pdo=db();
+    try{
+        $pdo->exec("CREATE TABLE IF NOT EXISTS permissions (
+            id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            code VARCHAR(80) NOT NULL,
+            label VARCHAR(120) NOT NULL,
+            PRIMARY KEY(id),
+            UNIQUE KEY uq_permissions_code(code)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS role_permissions (
+            role_id INT UNSIGNED NOT NULL,
+            permission_id INT UNSIGNED NOT NULL,
+            PRIMARY KEY(role_id,permission_id),
+            KEY idx_rp_permission(permission_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $catalog=sense_permission_catalog_v261();
+        $labels=sense_permission_action_labels_v261();
+        foreach($catalog as $module){
+            foreach($module['actions'] as $action){
+                $code=$module['code'].'.'.$action;
+                $label=$module['label'].' · '.($labels[$action]??ucfirst($action));
+                $pdo->prepare('INSERT INTO permissions(code,label) VALUES(?,?) ON DUPLICATE KEY UPDATE label=VALUES(label)')->execute([$code,$label]);
+            }
         }
+
+        // Legacy global grants (e.g. Delete) used to apply to every module.
+        // Copy each existing grant to every supported module/action, then remove
+        // the global link. Re-running is safe: once migrated, there are no legacy
+        // role_permissions links left to expand again.
+        $generic=['view','add','edit','delete','print','export','approve'];
+        $placeholders=implode(',',array_fill(0,count($generic),'?'));
+        $roles=$pdo->prepare('SELECT id,name FROM roles WHERE company_id=? AND name<>"Super Admin"');
+        $roles->execute([$cid]);
+        foreach($roles->fetchAll(PDO::FETCH_ASSOC) as $role){
+            $legacy=$pdo->prepare("SELECT p.id,p.code FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=? AND p.code IN ($placeholders)");
+            $legacy->execute(array_merge([(int)$role['id']],$generic));
+            $oldRows=$legacy->fetchAll(PDO::FETCH_ASSOC);
+            if(!$oldRows)continue;
+            $oldCodes=array_fill_keys(array_column($oldRows,'code'),true);
+            $insert=$pdo->prepare('INSERT IGNORE INTO role_permissions(role_id,permission_id) SELECT ?,id FROM permissions WHERE code=?');
+            foreach($catalog as $module){
+                foreach($module['actions'] as $action){
+                    if(isset($oldCodes[$action]))$insert->execute([(int)$role['id'],$module['code'].'.'.$action]);
+                }
+            }
+            $delete=$pdo->prepare("DELETE rp FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=? AND p.code IN ($placeholders)");
+            $delete->execute(array_merge([(int)$role['id']],$generic));
+        }
+    }catch(Throwable $e){
+        error_log('v261 module permissions seed/migration: '.$e->getMessage());
     }
 }
 
+function sense_v261_module_for_route(string $route,array $post=[]): string {
+    if($route==='transaction-save'){
+        $type=(string)($post['txn_type']??$_GET['txn_type']??'');
+        if($type==='sale')return 'sales';
+        if($type==='purchase')return 'purchase';
+        if($type==='delivery_challan')return 'delivery_challans';
+    }
+    $map=[
+        'dashboard'=>'dashboard',
+        'parties'=>'parties','party-ledger'=>'parties','party-search-api'=>'parties','party-detail-api'=>'parties','import-parties'=>'parties','inline-party-create'=>'parties',
+        'items'=>'items','item-ledger'=>'items','item-search-api'=>'items','item-detail-api'=>'items','serial-search-api'=>'items','bundle-components-api'=>'items','item-bundle-manage-api'=>'items','inline-product-create'=>'items','barcode'=>'items','bulk-update'=>'items','import-items'=>'items','export-items'=>'items',
+        'sale-new'=>'sales','sales'=>'sales',
+        'purchase-new'=>'purchase','purchase'=>'purchase',
+        'payment-in'=>'payment_in','payment-out'=>'payment_out',
+        'delivery-challans'=>'delivery_challans','delivery-challan-new'=>'delivery_challans','delivery-challan-items'=>'delivery_challans',
+        'quotations'=>'quotations','quotations-new'=>'quotations',
+        'sale-order'=>'sale_orders','sale-order-new'=>'sale_orders',
+        'purchase-order'=>'purchase_orders','purchase_order'=>'purchase_orders','purchase-order-new'=>'purchase_orders',
+        'product-requests'=>'product_requests','product-request-new'=>'product_requests','product-request-stock'=>'product_requests',
+        'sale-return'=>'returns','purchase-return'=>'returns','return-items'=>'returns',
+        'expense'=>'expense','expense-new'=>'expense',
+        'cash'=>'cash',
+        'cheques'=>'banking','loans'=>'banking','bank-accounts'=>'banking',
+        'reports'=>'reports','transactions'=>'reports',
+        'messages'=>'messages','notifications'=>'notifications','company-network'=>'company_network',
+        'backup'=>'backup_restore','recycle-bin'=>'recycle_bin','audit-log'=>'audit_log','financial-year'=>'financial_year','settings'=>'settings','support'=>'support',
+    ];
+    return $map[$route]??'';
+}
+
+function sense_v261_get_permission_action(string $route,array $query=[]): string {
+    if(isset($query['print']))return 'print';
+    if(isset($query['export']))return 'export';
+    if($route==='import-items'||$route==='import-parties')return 'import';
+    if($route==='export-items')return 'export';
+    if($route==='barcode')return 'manage';
+    if($route==='bulk-update')return 'edit';
+    if(isset($query['convert']))return 'approve';
+    if(isset($query['edit']))return 'edit';
+    if(isset($query['duplicate'])||isset($query['new']))return 'add';
+    if(in_array($route,['sale-new','purchase-new','delivery-challan-new','product-request-new','quotations-new','sale-order-new','purchase-order-new','expense-new'],true))return 'add';
+    return 'view';
+}
+
+function sense_v261_post_permission_action(string $route,array $post=[]): string {
+    if($route==='backup'){
+        $backup=(string)($post['backup_action']??'');
+        return $backup==='restore'?'restore':($backup==='create'?'backup':'view');
+    }
+    if($route==='recycle-bin'){
+        return (string)($post['recycle_action']??'')==='restore'?'restore':'delete';
+    }
+    if($route==='import-items'||$route==='import-parties')return 'import';
+    if($route==='settings')return 'edit';
+    if($route==='financial-year'){
+        $a=strtolower((string)($post['action']??$post['financial_action']??''));
+        return (str_contains($a,'close')||str_contains($a,'approve'))?'approve':'edit';
+    }
+    $action=strtolower((string)($post['action']??''));
+    if($route==='items' && $action==='adjust_stock')return 'adjust';
+    if($route==='items' && $action==='save_bundle')return 'manage';
+    if($route==='items' && $action==='generate_barcode')return 'manage';
+    if($route==='item-bundle-manage-api')return 'manage';
+    if(str_contains($action,'restore'))return 'restore';
+    if(str_contains($action,'delete')||str_starts_with($action,'remove_'))return 'delete';
+    if(str_contains($action,'approve')||str_contains($action,'convert')||$action==='cancel')return 'approve';
+    if(str_starts_with($action,'update_')||str_starts_with($action,'edit_'))return 'edit';
+    if(in_array($action,['duplicate','duplicate_cash','duplicate_document','duplicate_item','duplicate_party'],true)||str_starts_with($action,'duplicate_'))return 'add';
+    $existing=false;
+    foreach(['id','item_id','party_id','transaction_id','entry_id','product_request_id','edit_id'] as $key){
+        if((int)($post[$key]??0)>0){$existing=true;break;}
+    }
+    if(in_array($action,['save','save_item','save_category','save_unit','save_party','save_payment','save_expense','save_bank_account','save_loan','save_document','save_product_request'],true)||str_starts_with($action,'save_')||str_starts_with($action,'create_')){
+        return $existing?'edit':'add';
+    }
+    if($route==='transaction-save'||in_array($route,['sale-new','purchase-new','delivery-challan-new','product-request-new','quotations-new','sale-order-new','purchase-order-new','expense-new'],true)){
+        return $existing?'edit':'add';
+    }
+    if($route==='backup'||$route==='recycle-bin')return 'view';
+    return $existing?'edit':'add';
+}
+
+function sense_v203_enforce_permissions(): void {
+    $u=user();
+    if(!$u)return;
+    if(($u['role']??'')==='super_admin')return;
+    $route=sense_v203_route_path();
+    if($route===''||in_array($route,['login','register','logout','platform-login','platform-logout','platform-control','platform-audit','accept-invite','team'],true))return;
+
+    $module=sense_v261_module_for_route($route,$_POST);
+    if($module===''){
+        // Retain the old global guard for any legacy route not yet assigned a module.
+        $fallback='view';
+        if(isset($_GET['print']))$fallback='print';
+        elseif(isset($_GET['export']))$fallback='export';
+        elseif($_SERVER['REQUEST_METHOD']==='POST')$fallback='add';
+        if(!sense_has_permission_v203($fallback))sense_v203_deny($fallback);
+        return;
+    }
+
+    if($_SERVER['REQUEST_METHOD']==='POST'){
+        $action=sense_v261_post_permission_action($route,$_POST);
+    }else{
+        $action=sense_v261_get_permission_action($route,$_GET);
+    }
+    $required=$module.'.'.$action;
+    if(!sense_has_permission_v203($required)){
+        $label=$action==='view'?'view this module':($action==='add'?'add records in this module':($action==='edit'?'edit records in this module':($action==='delete'?'delete records in this module':($action==='approve'?'approve or convert records in this module':$action.' in this module'))));
+        sense_v203_deny($action,'You do not have permission to '.$label.'.');
+    }
+}
+sense_ensure_module_permissions_v261();
 sense_v203_enforce_permissions();
