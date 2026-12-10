@@ -380,19 +380,57 @@ function sense_v261_post_permission_action(string $route,array $post=[]): string
     if($route==='import-items'||$route==='import-parties')return 'import';
     if($route==='settings')return 'edit';
     if($route==='financial-year')return 'approve';
+    if($route==='item-bundle-manage-api')return 'bundle';
+
+    // Routes with a dedicated action field must be classified using that field,
+    // not the shared item_id[] / party_id values posted by their forms.
+    if($route==='items' && isset($post['item_tx_action'])){
+        $itemTxAction=strtolower((string)$post['item_tx_action']);
+        if($itemTxAction==='delete_stock')return 'delete';
+        if($itemTxAction==='duplicate_stock')return 'add';
+    }
+    if($route==='parties' && isset($post['party_action'])){
+        $partyAction=strtolower((string)$post['party_action']);
+        if(in_array($partyAction,['delete','delete_customer_label'],true))return 'delete';
+        if(in_array($partyAction,['update','rename_customer_label'],true))return 'edit';
+        if(in_array($partyAction,['create','add_note','add_customer_label','review_customer'],true))return 'add';
+    }
+    if(in_array($route,['payment-in','payment-out'],true) && isset($post['payment_action'])){
+        $paymentAction=strtolower((string)$post['payment_action']);
+        if($paymentAction==='delete')return 'delete';
+        if($paymentAction==='duplicate')return 'add';
+        if($paymentAction!=='')return 'add';
+    }
+    if($route==='company-network' && isset($post['network_action'])){
+        $networkAction=strtolower((string)$post['network_action']);
+        if($networkAction==='subscription_decision')return 'approve';
+        if(in_array($networkAction,['update_delete','subscription_remove'],true))return 'delete';
+        if(in_array($networkAction,['update_edit','subscription_cancel','link_party_company'],true))return 'edit';
+        if(in_array($networkAction,['subscribe','publish_update','review_customer'],true))return 'add';
+    }
+
     $action=strtolower((string)($post['action']??''));
     if($route==='items' && $action==='adjust_stock')return 'adjust';
     if($route==='items' && $action==='save_bundle')return 'bundle';
     if($route==='items' && $action==='generate_barcode')return 'barcode';
-    if($route==='item-bundle-manage-api')return 'bundle';
+    if($route==='delivery-challans' && $action==='cancel_document')return 'approve';
     if(str_contains($action,'restore'))return 'restore';
     if(str_contains($action,'delete')||str_starts_with($action,'remove_'))return 'delete';
     if(str_contains($action,'approve')||str_contains($action,'convert')||$action==='cancel')return 'approve';
     if(str_starts_with($action,'update_')||str_starts_with($action,'edit_'))return 'edit';
     if(in_array($action,['duplicate','duplicate_cash','duplicate_document','duplicate_item','duplicate_party'],true)||str_starts_with($action,'duplicate_'))return 'add';
+
+    // Only scalar record identifiers indicate that an existing record is being edited.
+    // item_id[] and party_id are line/relationship data, never edit identifiers.
     $existing=false;
-    foreach(['id','item_id','party_id','transaction_id','entry_id','product_request_id','edit_id'] as $key){
-        if((int)($post[$key]??0)>0){$existing=true;break;}
+    $recordKeys=['id','transaction_id','entry_id','product_request_id','request_id','document_id','edit_id','update_id','seller_id'];
+    foreach($recordKeys as $key){
+        $value=$post[$key]??null;
+        if(is_scalar($value) && (int)$value>0){$existing=true;break;}
+    }
+    if($route==='items' && in_array($action,['save_item'],true)){
+        $value=$post['item_id']??null;
+        if(is_scalar($value) && (int)$value>0)$existing=true;
     }
     if(in_array($action,['save','save_item','save_category','save_unit','save_party','save_payment','save_expense','save_bank_account','save_loan','save_document','save_product_request'],true)||str_starts_with($action,'save_')||str_starts_with($action,'create_')){
         return $existing?'edit':'add';
