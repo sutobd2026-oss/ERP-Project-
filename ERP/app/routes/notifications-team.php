@@ -125,10 +125,25 @@ if($route==='team'){
             redirect('team');
         }
         if($action==='role_permissions'){
-            $roleId=(int)($_POST['role_id']??0); $permIds=array_map('intval',$_POST['permissions']??[]);
+            $roleId=(int)($_POST['role_id']??0); $permIds=array_values(array_unique(array_map('intval',$_POST['permissions']??[])));
             $st=db()->prepare('SELECT id,name FROM roles WHERE id=? AND company_id=?');$st->execute([$roleId,$cid]);$roleRow=$st->fetch();
             if(!$roleRow){flash('error','Invalid role.');redirect('team');}
-            db()->prepare('DELETE FROM role_permissions WHERE role_id=?')->execute([$roleId]); $ins=db()->prepare('INSERT INTO role_permissions(role_id,permission_id) VALUES(?,?)'); foreach($permIds as $pid)$ins->execute([$roleId,$pid]); audit('update','role',$roleId,['permissions'=>$permIds]); flash('success','Role permissions updated.'); redirect('team');
+            if(strcasecmp((string)$roleRow['name'],'Super Admin')===0){flash('error','Super Admin permissions cannot be changed.');redirect('team');}
+            $catalog=sense_permission_catalog_v261();$allowedCodes=[];
+            foreach($catalog as $module){foreach($module['actions'] as $actionCode)$allowedCodes[]=$module['code'].'.'.$actionCode;}
+            $ph=implode(',',array_fill(0,count($allowedCodes),'?'));
+            $permSt=$pdo->prepare("SELECT id,code FROM permissions WHERE code IN ($ph)");$permSt->execute($allowedCodes);
+            $validMap=[];foreach($permSt->fetchAll(PDO::FETCH_ASSOC) as $permissionRow)$validMap[(int)$permissionRow['id']]=(string)$permissionRow['code'];
+            $selectedIds=array_values(array_filter($permIds,static fn($id)=>isset($validMap[$id])));
+            try{
+                $pdo->beginTransaction();
+                $pdo->prepare('DELETE FROM role_permissions WHERE role_id=?')->execute([$roleId]);
+                $ins=$pdo->prepare('INSERT INTO role_permissions(role_id,permission_id) VALUES(?,?)');
+                foreach($selectedIds as $pid)$ins->execute([$roleId,$pid]);
+                $pdo->commit();
+            }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+            audit('update','role',$roleId,['permission_codes'=>array_values(array_map(static fn($id)=>$validMap[$id],$selectedIds))]);
+            flash('success','Module permissions updated for '.$roleRow['name'].'.'); redirect('team');
         }
     }
     $rolesStmt=db()->prepare("SELECT * FROM roles WHERE company_id=? ORDER BY FIELD(name,'Super Admin','Admin','Manager','Accountant','Sales','Purchase','Viewer','Custom'), name");
@@ -143,12 +158,15 @@ if($route==='team'){
         $rolesStmt->execute([$cid]);
         $roles=$rolesStmt->fetchAll();
     }
-    try{$perms=db()->query('SELECT * FROM permissions ORDER BY id')->fetchAll();}catch(Throwable $e){$perms=[];}
-    if(!$perms){
-        foreach([['view','View'],['add','Add'],['edit','Edit'],['delete','Delete'],['print','Print'],['export','Export'],['approve','Approve']] as [$code,$label]){
-            try{$pdo->prepare('INSERT INTO permissions(code,label) VALUES(?,?)')->execute([$code,$label]);}catch(Throwable $e){}
-        }
-        $perms=$pdo->query('SELECT * FROM permissions ORDER BY id')->fetchAll();
+    $moduleCatalog=sense_permission_catalog_v261();
+    $actionLabels=sense_permission_action_labels_v261();
+    $permissionCodes=[];
+    foreach($moduleCatalog as $module){foreach($module['actions'] as $actionCode)$permissionCodes[]=$module['code'].'.'.$actionCode;}
+    $permissionMap=[];
+    if($permissionCodes){
+        $ph=implode(',',array_fill(0,count($permissionCodes),'?'));
+        $permSt=$pdo->prepare("SELECT id,code FROM permissions WHERE code IN ($ph)");$permSt->execute($permissionCodes);
+        foreach($permSt->fetchAll(PDO::FETCH_ASSOC) as $permissionRow)$permissionMap[(string)$permissionRow['code']]=(int)$permissionRow['id'];
     }
     $us=db()->prepare('SELECT u.id,u.name,u.email,u.role,u.status,u.last_login_at,r.name role_name FROM users u LEFT JOIN roles r ON r.id=u.role_id WHERE u.company_id=? ORDER BY u.id');$us->execute([$cid]);$us=$us->fetchAll();
     $inv=db()->prepare('SELECT i.*,u.name inviter_name FROM user_invites i JOIN users u ON u.id=i.invited_by WHERE i.company_id=? AND i.accepted_at IS NULL AND i.expires_at>NOW() ORDER BY i.id DESC');$inv->execute([$cid]);$inv=$inv->fetchAll();
@@ -158,11 +176,11 @@ if($route==='team'){
     <div class="panel"><div class="panel-head"><h2>Pending Invitations</h2></div><div class="table-wrap"><table><thead><tr><th>NAME</th><th>EMAIL</th><th>ROLE</th><th>EXPIRES</th><th>LINK</th></tr></thead><tbody><?php foreach($inv as $i):$link=url('accept-invite?token='.$i['token']);?><tr><td><?=e($i['name']??'-')?></td><td><?=e($i['email'])?></td><td><?=e(ucfirst($i['role']))?></td><td><?=e($i['expires_at'])?></td><td><input class="copy-link" readonly value="https://<?=e($_SERVER['HTTP_HOST'].$link)?>"></td></tr><?php endforeach;if(!$inv):?><tr><td colspan="5" class="subtle">No pending invitations.</td></tr><?php endif;?></tbody></table></div></div></div>
     <div class="panel" style="margin-top:14px"><div class="panel-head"><h2>Users</h2></div><div class="table-wrap"><table><thead><tr><th>NAME</th><th>EMAIL</th><th>ROLE</th><th>STATUS</th><th>LAST LOGIN</th><th>ACTION</th></tr></thead><tbody><?php foreach($us as $x):?><tr><td><?=e($x['name'])?></td><td><?=e($x['email'])?></td><td><?=e(ucwords(str_replace('_',' ',($x['role_name']?:$x['role']))))?></td><td><?=e(ucfirst($x['status']))?></td><td><?=e($x['last_login_at']?:'-')?></td><td><form method="post" style="margin:0" onsubmit="return confirm('Send a password reset link to this user?')"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="team_action" value="send_password_reset"><input type="hidden" name="user_id" value="<?=((int)$x['id'])?>"><button class="btn small-btn" type="submit">Send Reset Link</button></form></td></tr><?php endforeach;?></tbody></table></div></div>
     <style>
-      .team-perm-panel{margin-top:14px}.team-role-card{border:1px solid #e4e9f0;border-radius:10px;background:#fff;margin:10px 0;overflow:hidden}.team-role-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #edf1f5;background:#fafbfd}.team-role-name{font-weight:700;color:#18324f}.team-role-note{font-size:12px;color:#7b8794;margin-left:8px}.team-perm-grid{display:grid;grid-template-columns:repeat(7,minmax(90px,1fr));gap:10px;padding:14px}.team-perm-grid label{display:flex;align-items:center;gap:7px;font-size:13px;color:#334155;min-height:28px}.team-perm-grid input{width:15px;height:15px}.team-unrestricted{padding:12px 14px;color:#0b7a55;background:#f0fdf7;border-top:1px solid #d1fae5;font-size:12px;font-weight:600}.team-role-actions{display:flex;align-items:center;gap:8px}@media(max-width:1100px){.team-perm-grid{grid-template-columns:repeat(4,minmax(100px,1fr))}}@media(max-width:700px){.team-perm-grid{grid-template-columns:repeat(2,minmax(120px,1fr))}.team-role-head{align-items:flex-start;flex-direction:column}}
+      .team-perm-panel{margin-top:14px}.team-role-card{border:1px solid #e4e9f0;border-radius:10px;background:#fff;margin:10px 0;overflow:hidden}.team-role-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #edf1f5;background:#fafbfd}.team-role-name{font-weight:700;color:#18324f}.team-role-note{font-size:12px;color:#7b8794;margin-left:8px}.team-module-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px}.team-module-card{min-width:0;border:1px solid #e8edf3;border-radius:8px;background:#fff;padding:10px 11px}.team-module-title{font-size:12px;font-weight:700;color:#24364b;margin-bottom:8px}.team-module-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px}.team-module-actions label{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#475569;white-space:nowrap}.team-module-actions input{width:14px;height:14px;margin:0}.team-unrestricted{padding:12px 14px;color:#0b7a55;background:#f0fdf7;border-top:1px solid #d1fae5;font-size:12px;font-weight:600}.team-role-actions{display:flex;align-items:center;gap:8px}@media(max-width:1100px){.team-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.team-module-grid{grid-template-columns:1fr}.team-role-head{align-items:flex-start;flex-direction:column}}
     </style>
     <div class="panel team-perm-panel"><div class="panel-head"><h2>Role Permissions</h2><span class="subtle">View · Add · Edit · Delete · Print · Export · Approve</span></div>
     <?php foreach($roles as $rr):
-        $rp=$pdo->prepare('SELECT permission_id FROM role_permissions WHERE role_id=?');$rp->execute([(int)$rr['id']]);$chosen=array_map('intval',$rp->fetchAll(PDO::FETCH_COLUMN));
+        $rp=$pdo->prepare('SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=?');$rp->execute([(int)$rr['id']]);$chosenCodes=array_fill_keys(array_map('strval',$rp->fetchAll(PDO::FETCH_COLUMN)),true);
         $isSuper=strcasecmp((string)$rr['name'],'Super Admin')===0;
     ?>
       <form method="post" class="team-role-card">
@@ -172,9 +190,9 @@ if($route==='team'){
         <div class="team-role-head"><div><span class="team-role-name"><?=e($rr['name'])?></span><?php if($isSuper):?><span class="team-role-note">Unrestricted</span><?php endif;?></div><div class="team-role-actions"><?php if(!$isSuper):?><button class="btn small-btn" type="submit">Save Permissions</button><?php endif;?></div></div>
         <?php if($isSuper): ?>
           <div class="team-unrestricted">Super Admin always has full access. Permission changes are not required for this role.</div>
-          <div class="team-perm-grid"><?php foreach($perms as $pp):?><label><input type="checkbox" checked disabled> <?=e($pp['label'])?></label><?php endforeach;?></div>
+          <div class="team-module-grid"><?php foreach($moduleCatalog as $module):?><section class="team-module-card"><div class="team-module-title"><?=e($module['label'])?></div><div class="team-module-actions"><?php foreach($module['actions'] as $actionCode):$permissionCode=$module['code'].'.'.$actionCode;?><label><input type="checkbox" checked disabled> <?=e($actionLabels[$actionCode]??ucfirst($actionCode))?></label><?php endforeach;?></div></section><?php endforeach;?></div>
         <?php else: ?>
-          <div class="team-perm-grid"><?php foreach($perms as $pp):?><label><input type="checkbox" name="permissions[]" value="<?=$pp['id']?>" <?=in_array((int)$pp['id'],$chosen,true)?'checked':''?>> <?=e($pp['label'])?></label><?php endforeach;?></div>
+          <div class="team-module-grid"><?php foreach($moduleCatalog as $module):?><section class="team-module-card"><div class="team-module-title"><?=e($module['label'])?></div><div class="team-module-actions"><?php foreach($module['actions'] as $actionCode):$permissionCode=$module['code'].'.'.$actionCode;$permissionId=$permissionMap[$permissionCode]??0;?><label><input type="checkbox" name="permissions[]" value="<?=$permissionId?>" <?=isset($chosenCodes[$permissionCode])?'checked':''?> <?=$permissionId>0?'':'disabled'?>> <?=e($actionLabels[$actionCode]??ucfirst($actionCode))?></label><?php endforeach;?></div></section><?php endforeach;?></div>
         <?php endif; ?>
       </form>
     <?php endforeach; ?>
