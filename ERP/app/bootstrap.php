@@ -226,7 +226,7 @@ function sense_permission_catalog_v261(): array {
     return [
         ['code'=>'dashboard','label'=>'Dashboard','actions'=>['view']],
         ['code'=>'parties','label'=>'Parties & Ledgers','actions'=>['view','add','edit','delete','import','export']],
-        ['code'=>'items','label'=>'Items & Stock','actions'=>['view','add','edit','delete','adjust','manage','import','export','print']],
+        ['code'=>'items','label'=>'Items & Stock','actions'=>['view','add','edit','delete','adjust','bundle','barcode','import','export','print']],
         ['code'=>'sales','label'=>'Sales Invoices','actions'=>['view','add','edit','delete','print','export']],
         ['code'=>'purchase','label'=>'Purchase Bills','actions'=>['view','add','edit','delete','print','export']],
         ['code'=>'payment_in','label'=>'Payment In','actions'=>['view','add','edit','delete','print','export']],
@@ -247,7 +247,7 @@ function sense_permission_catalog_v261(): array {
         ['code'=>'backup_restore','label'=>'Backup & Restore','actions'=>['view','backup','restore']],
         ['code'=>'recycle_bin','label'=>'Recycle Bin','actions'=>['view','restore','delete']],
         ['code'=>'audit_log','label'=>'Audit Log','actions'=>['view','export']],
-        ['code'=>'financial_year','label'=>'Financial Year','actions'=>['view','edit','approve']],
+        ['code'=>'financial_year','label'=>'Financial Year','actions'=>['view','approve']],
         ['code'=>'settings','label'=>'Settings','actions'=>['view','edit']],
         ['code'=>'support','label'=>'Support','actions'=>['view','add']],
     ];
@@ -257,7 +257,7 @@ function sense_permission_action_labels_v261(): array {
     return [
         'view'=>'View','add'=>'Add','edit'=>'Edit','delete'=>'Delete',
         'print'=>'Print','export'=>'Export','approve'=>'Approve / Convert',
-        'adjust'=>'Adjust Stock','manage'=>'Manage Bundle','import'=>'Import',
+        'adjust'=>'Adjust Stock','bundle'=>'Manage Bundle','barcode'=>'Generate Barcode','import'=>'Import',
         'backup'=>'Create Backup','restore'=>'Restore',
     ];
 }
@@ -360,7 +360,7 @@ function sense_v261_get_permission_action(string $route,array $query=[]): string
     if(isset($query['export']))return 'export';
     if($route==='import-items'||$route==='import-parties')return 'import';
     if($route==='export-items')return 'export';
-    if($route==='barcode')return 'manage';
+    if($route==='barcode')return 'barcode';
     if($route==='bulk-update')return 'edit';
     if(isset($query['convert']))return 'approve';
     if(isset($query['edit']))return 'edit';
@@ -382,9 +382,9 @@ function sense_v261_post_permission_action(string $route,array $post=[]): string
     if($route==='financial-year')return 'approve';
     $action=strtolower((string)($post['action']??''));
     if($route==='items' && $action==='adjust_stock')return 'adjust';
-    if($route==='items' && $action==='save_bundle')return 'manage';
-    if($route==='items' && $action==='generate_barcode')return 'manage';
-    if($route==='item-bundle-manage-api')return 'manage';
+    if($route==='items' && $action==='save_bundle')return 'bundle';
+    if($route==='items' && $action==='generate_barcode')return 'barcode';
+    if($route==='item-bundle-manage-api')return 'bundle';
     if(str_contains($action,'restore'))return 'restore';
     if(str_contains($action,'delete')||str_starts_with($action,'remove_'))return 'delete';
     if(str_contains($action,'approve')||str_contains($action,'convert')||$action==='cancel')return 'approve';
