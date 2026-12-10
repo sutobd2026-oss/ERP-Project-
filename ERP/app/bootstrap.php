@@ -355,6 +355,7 @@ function sense_v261_module_for_route(string $route,array $post=[]): string {
 }
 
 function sense_v261_get_permission_action(string $route,array $query=[]): string {
+    if($route==='item-bundle-manage-api')return 'manage';
     if(isset($query['print']))return 'print';
     if(isset($query['export']))return 'export';
     if($route==='import-items'||$route==='import-parties')return 'import';
@@ -378,10 +379,7 @@ function sense_v261_post_permission_action(string $route,array $post=[]): string
     }
     if($route==='import-items'||$route==='import-parties')return 'import';
     if($route==='settings')return 'edit';
-    if($route==='financial-year'){
-        $a=strtolower((string)($post['action']??$post['financial_action']??''));
-        return (str_contains($a,'close')||str_contains($a,'approve'))?'approve':'edit';
-    }
+    if($route==='financial-year')return 'approve';
     $action=strtolower((string)($post['action']??''));
     if($route==='items' && $action==='adjust_stock')return 'adjust';
     if($route==='items' && $action==='save_bundle')return 'manage';
