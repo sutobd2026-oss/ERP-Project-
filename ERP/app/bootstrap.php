@@ -339,6 +339,7 @@ function sense_ensure_module_permissions_v261(): void {
         ];
         $hasOldGrant=$pdo->prepare('SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=? AND p.code=? LIMIT 1');
         $copyGrant=$pdo->prepare('INSERT IGNORE INTO role_permissions(role_id,permission_id) SELECT ?,target.id FROM permissions target WHERE target.code=?');
+        $roles->execute([$cid]);
         foreach($roles->fetchAll(PDO::FETCH_ASSOC) as $role){
             $roleId=(int)$role['id'];
             foreach($moduleGrantMoves as $sourceCode=>$targetCodes){
