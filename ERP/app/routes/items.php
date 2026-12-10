@@ -463,7 +463,7 @@ page_start('Items');
                       <?= $selectedCategory ? 'Items in this category' : 'Manage product and service categories' ?>
                     </div>
                   </div>
-                  <button class="btn primary" onclick="openModal('categoryModal')">⊕ Add Category</button>
+                  <?php if(has_permission('items.add')): ?><button class="btn primary" onclick="openModal('categoryModal')">⊕ Add Category</button><?php endif; ?>
                 </div>
               </div>
 
@@ -504,7 +504,7 @@ page_start('Items');
                   <div class="panel-head"><h2>Category List</h2><span class="subtle"><?=count($catRows)?> total</span></div>
                   <div class="table-wrap"><table><thead><tr><th>NAME</th><th>TYPE</th><th>ACTION</th></tr></thead><tbody>
                     <?php foreach($catRows as $c): ?>
-                      <tr><td><strong><?=e($c['name'])?></strong></td><td><?=e(ucfirst($c['type']))?></td><td><button type="button" class="btn small" onclick="openCategoryEdit(<?= (int)$c['id']?>,<?=json_encode($c['name'])?>,<?=json_encode($c['type'])?>)">Edit</button> <form method="post" style="display:inline" onsubmit="return confirm('Delete this category?')"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="action" value="delete_category"><input type="hidden" name="id" value="<?=$c['id']?>"><button class="btn small danger" type="submit">Delete</button></form></td></tr>
+                      <tr><td><strong><?=e($c['name'])?></strong></td><td><?=e(ucfirst($c['type']))?></td><td><?php if(has_permission('items.edit')): ?><button type="button" class="btn small" onclick="openCategoryEdit(<?= (int)$c['id']?>,<?=json_encode($c['name'])?>,<?=json_encode($c['type'])?>)">Edit</button><?php endif; ?> <?php if(has_permission('items.delete')): ?><form method="post" style="display:inline" onsubmit="return confirm('Delete this category?')"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="action" value="delete_category"><input type="hidden" name="id" value="<?=$c['id']?>"><button class="btn small danger" type="submit">Delete</button></form><?php endif; ?></td></tr>
                     <?php endforeach; if(!$catRows): ?><tr><td colspan="3" class="subtle">No categories yet.</td></tr><?php endif; ?>
                   </tbody></table></div>
                 </div>
@@ -528,7 +528,7 @@ page_start('Items');
             <aside class="item-master panel">
               <div class="item-master-toolbar">
                 <div class="item-search-wrap"><input id="unitSearchV233" class="master-search-v233" placeholder="Search units" oninput="filterMasterV233('unitSearchV233','unitListV233')"></div>
-                <button type="button" class="btn item-add-btn" onclick="openModal('unitModal')">＋ Add Unit</button>
+                <?php if(has_permission('items.add')): ?><button type="button" class="btn item-add-btn" onclick="openModal('unitModal')">＋ Add Unit</button><?php endif; ?>
                 
               </div>
               <div class="unit-list-head-v233"><span>UNIT</span><span>SYMBOL</span></div>
@@ -544,11 +544,11 @@ page_start('Items');
             </aside>
             <section class="item-detail-area">
               <div class="item-detail-card panel">
-                <div class="item-detail-top"><div><h2>UNITS</h2><div class="item-subline">Measurement units for products and services</div></div><button class="btn primary" onclick="openModal('unitModal')">⊕ Add Unit</button></div>
+                <div class="item-detail-top"><div><h2>UNITS</h2><div class="item-subline">Measurement units for products and services</div></div><?php if(has_permission('items.add')): ?><button class="btn primary" onclick="openModal('unitModal')">⊕ Add Unit</button><?php endif; ?></div>
               </div>
               <div class="panel" style="margin-top:8px"><div class="panel-head"><h2>Unit List</h2><span class="subtle"><?=count($unitRows)?> total</span></div><div class="table-wrap"><table><thead><tr><th>NAME</th><th>SYMBOL</th><th>ACTION</th></tr></thead><tbody>
                 <?php foreach($unitRows as $x): ?>
-                  <tr class="<?=($selectedUnitId===(int)$x['id'])?'selected-row-v233':''?>"><td><strong><?=e($x['name'])?></strong></td><td><?=e($x['symbol']??'')?></td><td><button type="button" class="btn small" onclick="openUnitEdit(<?= (int)$x['id']?>,<?=json_encode($x['name'])?>,<?=json_encode($x['symbol']??'')?>)">Edit</button> <form method="post" style="display:inline" onsubmit="return confirm('Delete this unit?')"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="action" value="delete_unit"><input type="hidden" name="id" value="<?=$x['id']?>"><button class="btn small danger" type="submit">Delete</button></form></td></tr>
+                  <tr class="<?=($selectedUnitId===(int)$x['id'])?'selected-row-v233':''?>"><td><strong><?=e($x['name'])?></strong></td><td><?=e($x['symbol']??'')?></td><td><?php if(has_permission('items.edit')): ?><button type="button" class="btn small" onclick="openUnitEdit(<?= (int)$x['id']?>,<?=json_encode($x['name'])?>,<?=json_encode($x['symbol']??'')?>)">Edit</button><?php endif; ?> <?php if(has_permission('items.delete')): ?><form method="post" style="display:inline" onsubmit="return confirm('Delete this unit?')"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="action" value="delete_unit"><input type="hidden" name="id" value="<?=$x['id']?>"><button class="btn small danger" type="submit">Delete</button></form><?php endif; ?></td></tr>
                 <?php endforeach; if(!$unitRows): ?><tr><td colspan="3" class="subtle">No units yet.</td></tr><?php endif; ?>
               </tbody></table></div></div>
             </section>
@@ -570,7 +570,7 @@ page_start('Items');
           <?php if($tab==='products'): ?>
           <div class="item-master-toolbar item-products-toolbar">
             
-            <div class="item-search-wrap"><input id="itemSearch" type="search" placeholder="Search items" autocomplete="off" oninput="senseItemsLiveSearch(this)" onkeydown="if(event.key==='Enter')event.preventDefault()" aria-label="Search products"></div><button type="button" class="btn item-add-btn" onclick="openModal('itemModal')">＋ Add Item</button>
+            <div class="item-search-wrap"><input id="itemSearch" type="search" placeholder="Search items" autocomplete="off" oninput="senseItemsLiveSearch(this)" onkeydown="if(event.key==='Enter')event.preventDefault()" aria-label="Search products"></div><?php if(has_permission('items.add')): ?><button type="button" class="btn item-add-btn" onclick="openModal('itemModal')">＋ Add Item</button><?php endif; ?>
           </div>
           <?php else: ?>
           <div class="item-master-toolbar">
