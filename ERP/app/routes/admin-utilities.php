@@ -14,7 +14,7 @@ if($route==='accept-invite'){
 
 
 if($route==='backup'){
-    $u=require_super_admin(); $cid=(int)$u['company_id'];
+    $u=require_login(); require_permission('backup_restore.view'); $cid=(int)$u['company_id'];
     $backupDir=__DIR__.'/../../storage/backups'; if(!is_dir($backupDir))@mkdir($backupDir,0750,true);
     if($_SERVER['REQUEST_METHOD']==='POST'){
         check_csrf(); $action=$_POST['backup_action']??'';
@@ -56,7 +56,7 @@ if($route==='backup'){
 }
 
 if($route==='recycle-bin'){
-    $u=require_login(); if(!has_permission('delete') && $u['role']!=='super_admin'){http_response_code(403);exit('You do not have permission.');} $cid=(int)$u['company_id']; $pdo=db();
+    $u=require_login(); require_permission('recycle_bin.view'); $cid=(int)$u['company_id']; $pdo=db();
     if($_SERVER['REQUEST_METHOD']==='POST'){check_csrf();$action=$_POST['recycle_action']??'';$type=$_POST['entity_type']??'';$id=(int)($_POST['id']??0);
         try{
             if($action==='restore'){
@@ -152,13 +152,13 @@ if($route==='recycle-bin'){
 }
 
 if($route==='audit-log'){
-    $u=require_super_admin();$cid=(int)$u['company_id'];$from=$_GET['from']??date('Y-m-01');$to=$_GET['to']??date('Y-m-d');$q=trim($_GET['q']??'');
+    $u=require_login();require_permission('audit_log.view');$cid=(int)$u['company_id'];$from=$_GET['from']??date('Y-m-01');$to=$_GET['to']??date('Y-m-d');$q=trim($_GET['q']??'');
     $sql='SELECT a.*,u.name user_name FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id WHERE a.company_id=? AND DATE(a.created_at) BETWEEN ? AND ?';$params=[$cid,$from,$to];if($q!==''){$sql.=' AND (a.action LIKE ? OR a.entity_type LIKE ? OR u.name LIKE ?)';$like='%'.$q.'%';array_push($params,$like,$like,$like);} $sql.=' ORDER BY a.id DESC LIMIT 500';$st=db()->prepare($sql);$st->execute($params);$rows=$st->fetchAll();
     page_start('Audit Log'); ?><div class="page-title"><div><h1>Audit Log</h1><p>Track important changes made by company users.</p></div></div><div class="panel"><form class="filters" method="get"><div><label>From</label><input type="date" name="from" value="<?=e($from)?>"></div><div><label>To</label><input type="date" name="to" value="<?=e($to)?>"></div><div><label>Search</label><input name="q" value="<?=e($q)?>" placeholder="Action, entity, user"></div><button class="btn primary" style="align-self:end">Filter</button></form></div><div class="panel" style="margin-top:14px"><div class="table-wrap"><table><thead><tr><th>DATE</th><th>USER</th><th>ACTION</th><th>ENTITY</th><th>ID</th><th>DETAILS</th><th>IP</th></tr></thead><tbody><?php foreach($rows as $r):?><tr><td><?=e($r['created_at'])?></td><td><?=e($r['user_name']??'System')?></td><td><?=e($r['action'])?></td><td><?=e($r['entity_type']??'-')?></td><td><?=e((string)($r['entity_id']??'-'))?></td><td style="max-width:420px;white-space:normal"><?=e((string)($r['details']??''))?></td><td><?=e($r['ip_address']??'-')?></td></tr><?php endforeach;if(!$rows):?><tr><td colspan="7" class="subtle">No audit entries found.</td></tr><?php endif;?></tbody></table></div></div><?php page_end();exit;
 }
 
 if($route==='financial-year'){
-    $u=require_super_admin();$cid=(int)$u['company_id'];$pdo=db();
+    $u=require_login();require_permission('financial_year.view');$cid=(int)$u['company_id'];$pdo=db();
     if($_SERVER['REQUEST_METHOD']==='POST'){check_csrf();$fyStart=(int)($_POST['start_year']??date('Y'));$mode=$_POST['mode']??$u['financial_year_mode'];$start=$mode==='jan_dec'?sprintf('%04d-01-01',$fyStart):sprintf('%04d-07-01',$fyStart);$end=$mode==='jan_dec'?sprintf('%04d-12-31',$fyStart):sprintf('%04d-06-30',$fyStart+1); try{$pdo->prepare('INSERT INTO financial_year_closures(company_id,financial_year_mode,start_date,end_date,closed_by,notes) VALUES(?,?,?,?,?,?)')->execute([$cid,$mode,$start,$end,$u['id'],trim($_POST['notes']??'')]);audit('close','financial_year',(int)$pdo->lastInsertId(),['start'=>$start,'end'=>$end]);flash('success','Financial year closed and archived. Existing transaction data remains available for reporting.');}catch(Throwable $e){flash('error','Could not close financial year: '.$e->getMessage());} redirect('financial-year');}
     $rows=$pdo->prepare('SELECT f.*,u.name closed_by_name FROM financial_year_closures f LEFT JOIN users u ON u.id=f.closed_by WHERE f.company_id=? ORDER BY f.id DESC');$rows->execute([$cid]);$rows=$rows->fetchAll();
     page_start('Close Financial Year'); ?><div class="page-title"><div><h1>Close Financial Year</h1><p>Archive a financial year while keeping historical transactions available.</p></div></div><div class="panel"><form method="post" class="grid2"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><div class="form-group"><label>Financial Year Mode</label><select name="mode"><option value="july_june" <?=$u['financial_year_mode']==='july_june'?'selected':''?>>1 July – 30 June</option><option value="jan_dec" <?=$u['financial_year_mode']==='jan_dec'?'selected':''?>>1 January – 31 December</option></select></div><div class="form-group"><label>Start Year</label><input type="number" name="start_year" value="<?=e(date('Y'))?>" min="2000" max="2100" required></div><div class="form-group span2"><label>Notes</label><textarea name="notes" placeholder="Optional closing note"></textarea></div><div class="span2"><button class="btn danger" onclick="return confirm('Close and archive this financial year?')">Close Financial Year</button></div></form></div><div class="panel" style="margin-top:14px"><div class="panel-head"><h2>Closed Years</h2></div><div class="table-wrap"><table><thead><tr><th>START</th><th>END</th><th>MODE</th><th>CLOSED BY</th><th>DATE</th><th>NOTES</th></tr></thead><tbody><?php foreach($rows as $r):?><tr><td><?=e($r['start_date'])?></td><td><?=e($r['end_date'])?></td><td><?=e($r['financial_year_mode'])?></td><td><?=e($r['closed_by_name']??'-')?></td><td><?=e($r['closed_at'])?></td><td><?=e($r['notes']??'')?></td></tr><?php endforeach;if(!$rows):?><tr><td colspan="6" class="subtle">No financial years closed yet.</td></tr><?php endif;?></tbody></table></div></div><?php page_end();exit;
@@ -812,7 +812,7 @@ if($route==='bulk-update'){
 }
 
 if($route==='settings'){
-$u=require_super_admin();$cid=(int)$u['company_id'];$pdo=db();
+$u=require_login();require_permission('settings.view');$cid=(int)$u['company_id'];$pdo=db();
 $tab=$_GET['tab']??'company'; if(!in_array($tab,['company','features','numbering','tax','currency','branches','warehouses','seller','print'],true))$tab='company';
 try{
     $pdo->exec("CREATE TABLE IF NOT EXISTS company_sellers (
