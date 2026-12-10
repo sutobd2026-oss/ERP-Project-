@@ -359,7 +359,8 @@ function sense_v261_module_for_route(string $route,array $post=[]): string {
 }
 
 function sense_v261_get_permission_action(string $route,array $query=[]): string {
-    if($route==='item-bundle-manage-api')return 'manage';
+    if($route==='item-bundle-manage-api')return 'bundle';
+    if($route==='company-network' && isset($query['edit_update']))return 'edit';
     if(isset($query['print']))return 'print';
     if(isset($query['export']))return 'export';
     if($route==='import-items'||$route==='import-parties')return 'import';
