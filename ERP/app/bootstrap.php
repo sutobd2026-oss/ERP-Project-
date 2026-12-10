@@ -323,6 +323,30 @@ function sense_ensure_module_permissions_v261(): void {
             $delete=$pdo->prepare("DELETE rp FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=? AND p.code IN ($placeholders)");
             $delete->execute(array_merge([(int)$role['id']],$generic));
         }
+
+        // Expand previously saved module-specific grants when the catalogue
+        // introduces finer actions in a later release. This is additive and
+        // idempotent, so existing roles keep their already-granted abilities.
+        $moduleGrantMoves=[
+            'items.manage'=>['items.bundle','items.barcode'],
+            'items.edit'=>['items.note'],
+            'items.add'=>['items.note'],
+            'parties.edit'=>['parties.note','parties.labels'],
+            'parties.add'=>['parties.note','parties.review','parties.labels'],
+            'parties.delete'=>['parties.labels'],
+            'company_network.edit'=>['company_network.delete'],
+            'financial_year.edit'=>['financial_year.approve'],
+        ];
+        $hasOldGrant=$pdo->prepare('SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=? AND p.code=? LIMIT 1');
+        $copyGrant=$pdo->prepare('INSERT IGNORE INTO role_permissions(role_id,permission_id) SELECT ?,target.id FROM permissions target WHERE target.code=?');
+        foreach($roles->fetchAll(PDO::FETCH_ASSOC) as $role){
+            $roleId=(int)$role['id'];
+            foreach($moduleGrantMoves as $sourceCode=>$targetCodes){
+                $hasOldGrant->execute([$roleId,$sourceCode]);
+                if(!$hasOldGrant->fetchColumn())continue;
+                foreach($targetCodes as $targetCode)$copyGrant->execute([$roleId,$targetCode]);
+            }
+        }
     }catch(Throwable $e){
         error_log('v261 module permissions seed/migration: '.$e->getMessage());
     }
