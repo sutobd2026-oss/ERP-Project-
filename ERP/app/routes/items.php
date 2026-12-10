@@ -644,16 +644,18 @@ page_start('Items');
                 <div class="item-master-actions">
                   <button type="button" class="item-menu-trigger-v52" aria-label="Item actions" aria-expanded="false" onclick="SutoItemMenu.open(this,event)">⋮</button>
                   <div class="item-menu-panel-v52" hidden>
-                    <a href="<?=e(url('items?tab='.$tab.'&edit='.$r['id']))?>">View/Edit</a>
-                    <?php if($itemTxCount>0): ?>
-                      <div class="item-delete-blocked" title="Delete all linked transactions first">Delete unavailable · <?=$itemTxCount?> transaction<?=($itemTxCount===1?'':'s')?> </div>
-                    <?php else: ?>
-                      <form method="post" onsubmit="return confirm('Move this item to Recycle Bin?')">
-                        <input type="hidden" name="_csrf" value="<?=csrf_token()?>">
-                        <input type="hidden" name="action" value="delete_item">
-                        <input type="hidden" name="item_id" value="<?=$r['id']?>">
-                        <button type="submit">Delete</button>
-                      </form>
+                    <?php if(has_permission('items.edit')): ?><a href="<?=e(url('items?tab='.$tab.'&edit='.$r['id']))?>">View/Edit</a><?php endif; ?>
+                    <?php if(has_permission('items.delete')): ?>
+                      <?php if($itemTxCount>0): ?>
+                        <div class="item-delete-blocked" title="Delete all linked transactions first">Delete unavailable · <?=$itemTxCount?> transaction<?=($itemTxCount===1?'':'s')?> </div>
+                      <?php else: ?>
+                        <form method="post" onsubmit="return confirm('Move this item to Recycle Bin?')">
+                          <input type="hidden" name="_csrf" value="<?=csrf_token()?>">
+                          <input type="hidden" name="action" value="delete_item">
+                          <input type="hidden" name="item_id" value="<?=$r['id']?>">
+                          <button type="submit">Delete</button>
+                        </form>
+                      <?php endif; ?>
                     <?php endif; ?>
                   </div>
                 </div>

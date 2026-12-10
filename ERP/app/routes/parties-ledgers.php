@@ -444,9 +444,9 @@ if($route==='parties'){
               </a>
               <button type="button" class="party-dots-v110" aria-label="Party actions" onclick="event.preventDefault();event.stopPropagation();const m=this.nextElementSibling;document.querySelectorAll('.party-row-menu-v110.show').forEach(x=>{if(x!==m)x.classList.remove('show')});m.classList.toggle('show')">⋮</button>
               <div class="party-row-menu-v110" onclick="event.stopPropagation();">
-                <button type="button" class="party-edit-link-v110" onclick='event.preventDefault();event.stopPropagation();editParty(<?=json_encode($r,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>);this.parentElement.classList.remove("show")'>View / Edit</button>
+                <?php if(has_permission('parties.edit')): ?><button type="button" class="party-edit-link-v110" onclick='event.preventDefault();event.stopPropagation();editParty(<?=json_encode($r,JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>);this.parentElement.classList.remove("show")'>View / Edit</button><?php endif; ?>
                 <a href="<?=e(url('party-ledger?id='.(int)$r['id']))?>">Ledger</a>
-                <form method="post" onsubmit="return confirm('Move this party to Recycle Bin?')"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="party_action" value="delete"><input type="hidden" name="id" value="<?=$r['id']?>"><button type="submit">Delete</button></form>
+                <?php if(has_permission('parties.delete')): ?><form method="post" onsubmit="return confirm('Move this party to Recycle Bin?')"><input type="hidden" name="_csrf" value="<?=csrf_token()?>"><input type="hidden" name="party_action" value="delete"><input type="hidden" name="id" value="<?=$r['id']?>"><button type="submit">Delete</button></form><?php endif; ?>
               </div>
             </div>
           <?php endforeach; if(!$rows): ?><div class="party-empty-v110">No parties found.</div><?php endif; ?>
