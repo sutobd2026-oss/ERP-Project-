@@ -225,8 +225,8 @@ function sense_v203_deny(string $permission, string $message = ''): never {
 function sense_permission_catalog_v261(): array {
     return [
         ['code'=>'dashboard','label'=>'Dashboard','actions'=>['view']],
-        ['code'=>'parties','label'=>'Parties & Ledgers','actions'=>['view','add','edit','delete','import','export']],
-        ['code'=>'items','label'=>'Items & Stock','actions'=>['view','add','edit','delete','adjust','bundle','barcode','import','export','print']],
+        ['code'=>'parties','label'=>'Parties & Ledgers','actions'=>['view','add','edit','delete','note','review','labels','import','export']],
+        ['code'=>'items','label'=>'Items & Stock','actions'=>['view','add','edit','delete','note','adjust','bundle','barcode','import','export','print']],
         ['code'=>'sales','label'=>'Sales Invoices','actions'=>['view','add','edit','delete','print','export']],
         ['code'=>'purchase','label'=>'Purchase Bills','actions'=>['view','add','edit','delete','print','export']],
         ['code'=>'payment_in','label'=>'Payment In','actions'=>['view','add','edit','delete','print','export']],
@@ -243,7 +243,7 @@ function sense_permission_catalog_v261(): array {
         ['code'=>'reports','label'=>'Reports & Transactions','actions'=>['view','print','export']],
         ['code'=>'messages','label'=>'Messages','actions'=>['view','add']],
         ['code'=>'notifications','label'=>'Notifications','actions'=>['view']],
-        ['code'=>'company_network','label'=>'Company Network','actions'=>['view','add','edit','approve']],
+        ['code'=>'company_network','label'=>'Company Network','actions'=>['view','add','edit','delete','approve']],
         ['code'=>'backup_restore','label'=>'Backup & Restore','actions'=>['view','backup','restore']],
         ['code'=>'recycle_bin','label'=>'Recycle Bin','actions'=>['view','restore','delete']],
         ['code'=>'audit_log','label'=>'Audit Log','actions'=>['view','export']],
@@ -257,7 +257,7 @@ function sense_permission_action_labels_v261(): array {
     return [
         'view'=>'View','add'=>'Add','edit'=>'Edit','delete'=>'Delete',
         'print'=>'Print','export'=>'Export','approve'=>'Approve / Convert',
-        'adjust'=>'Adjust Stock','bundle'=>'Manage Bundle','barcode'=>'Generate Barcode','import'=>'Import',
+        'note'=>'Manage Notes','review'=>'Publish Review','labels'=>'Manage Labels','adjust'=>'Adjust Stock','bundle'=>'Manage Bundle','barcode'=>'Generate Barcode','import'=>'Import',
         'backup'=>'Create Backup','restore'=>'Restore',
     ];
 }
@@ -313,7 +313,11 @@ function sense_ensure_module_permissions_v261(): void {
             $insert=$pdo->prepare('INSERT IGNORE INTO role_permissions(role_id,permission_id) SELECT ?,id FROM permissions WHERE code=?');
             foreach($catalog as $module){
                 foreach($module['actions'] as $action){
-                    if(isset($oldCodes[$action]))$insert->execute([(int)$role['id'],$module['code'].'.'.$action]);
+                    $legacyGranted=isset($oldCodes[$action]);
+                    if($action==='note')$legacyGranted=isset($oldCodes['add'])||isset($oldCodes['edit']);
+                    if($action==='review')$legacyGranted=isset($oldCodes['add']);
+                    if($action==='labels')$legacyGranted=isset($oldCodes['add'])||isset($oldCodes['edit'])||isset($oldCodes['delete']);
+                    if($legacyGranted)$insert->execute([(int)$role['id'],$module['code'].'.'.$action]);
                 }
             }
             $delete=$pdo->prepare("DELETE rp FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=? AND p.code IN ($placeholders)");
@@ -391,9 +395,12 @@ function sense_v261_post_permission_action(string $route,array $post=[]): string
     }
     if($route==='parties' && isset($post['party_action'])){
         $partyAction=strtolower((string)$post['party_action']);
-        if(in_array($partyAction,['delete','delete_customer_label'],true))return 'delete';
-        if(in_array($partyAction,['update','rename_customer_label'],true))return 'edit';
-        if(in_array($partyAction,['create','add_note','add_customer_label','review_customer'],true))return 'add';
+        if($partyAction==='delete')return 'delete';
+        if($partyAction==='add_note')return 'note';
+        if($partyAction==='review_customer')return 'review';
+        if(in_array($partyAction,['add_customer_label','rename_customer_label','delete_customer_label'],true))return 'labels';
+        if($partyAction==='update')return 'edit';
+        if($partyAction==='create')return 'add';
     }
     if(in_array($route,['payment-in','payment-out'],true) && isset($post['payment_action'])){
         $paymentAction=strtolower((string)$post['payment_action']);
@@ -410,6 +417,7 @@ function sense_v261_post_permission_action(string $route,array $post=[]): string
     }
 
     $action=strtolower((string)($post['action']??''));
+    if($route==='items' && $action==='save_item_note')return 'note';
     if($route==='items' && $action==='adjust_stock')return 'adjust';
     if($route==='items' && $action==='save_bundle')return 'bundle';
     if($route==='items' && $action==='generate_barcode')return 'barcode';
