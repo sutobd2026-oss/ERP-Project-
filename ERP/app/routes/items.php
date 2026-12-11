@@ -635,7 +635,7 @@ page_start('Items');
             <?php $visibleCount=0; foreach($items as $r): if(($tab==='products'&&$r['item_type']!=='product')||($tab==='services'&&$r['item_type']!=='service')||$r['active']!=1)continue; $visibleCount++; ?>
               <div class="item-master-row <?=($selected&&$selected['id']==$r['id'])?'selected':''?>" data-item-id="<?=e((string)$r['id'])?>" data-name="<?=e(strtolower($r['name'].' '.$r['code'].' '.$r['barcode']))?>">
                 <?php $itemTxCountSt=$pdo->prepare('SELECT COUNT(*) FROM transaction_items ti JOIN transactions t ON t.id=ti.transaction_id WHERE ti.item_id=? AND t.company_id=?');$itemTxCountSt->execute([(int)$r['id'],$cid]);$itemTxCount=(int)$itemTxCountSt->fetchColumn(); ?>
-                <a class="item-master-main" href="<?=e(url('items?tab='.$tab))?>">
+                <a class="item-master-main" href="<?=e(url('items?tab='.$tab.'&view='.(int)$r['id']))?>" data-item-select="<?= (int)$r['id'] ?>">
                   <span class="item-master-name"><?=e($r['name'])?></span>
                   <?php if($r['code']||$r['barcode']): ?><span class="item-master-meta"><?=e($r['code']?:$r['barcode'])?></span><?php endif; ?>
                   <?php if(trim((string)($r['item_note']??''))!==''): ?><span class="item-note-list-v241"><b>NOTE:</b> <?=e((string)$r['item_note'])?></span><?php endif; ?>
@@ -1010,20 +1010,52 @@ window.SutoTxV72=(function(){
     const i=d.item||{}, b=d.bundle_components||[], tx=d.transactions||[];
     activeRow(i.id);
     const stock=Number(i.current_stock||0), reserved=Number(i.reserve_qty||0), available=stock-reserved, sv=i.item_type==='service'?0:Number(i.purchase_price||0)*stock;
-    let h='<div class="item-detail-card panel"><div class="item-detail-top"><div><h2>'+esc(i.name)+' <span class="item-share">↗</span></h2><div class="item-subline">'+esc(i.code||i.barcode||'')+'</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+(i.barcode?'<span class="subtle">Barcode: <b>'+esc(i.barcode)+'</b></span>':'')+'<a class="btn" href="<?=e(url('item-ledger'))?>?item='+i.id+'">ITEM STOCK LEDGER</a>'+(i.item_type==='product' && <?=has_permission('items.bundle')?'true':'false'?>?'<button type="button" class="btn primary" onclick="senseLoadItemDialog(\'view\','+i.id+',\'itemBundleModal\')">Manage Bundle</button>':'')+(<?=has_permission('items.note')?'true':'false'?>?'<button type="button" class="btn" onclick="senseLoadItemDialog(\'view\','+i.id+',\'itemNoteModal\')">'+(String(i.item_note||'').trim()?'Edit Note':'+ Add Note')+'</button>':'')+(<?=has_permission('items.adjust')?'true':'false'?>?'<button type="button" class="btn primary adjust-btn" onclick="senseLoadItemDialog(\'view\','+i.id+',\'adjustModal\')">☷ ADJUST ITEM</button>':'')</div></div><div class="item-price-grid item-info-grid-v237"><div class="item-inline-meta-row-v237"><span><strong>DESCRIPTION:</strong> '+(i.description?esc(i.description):'—')+'</span><span><strong>WARRANTY:</strong> '+esc(i.warranty||'—')+'</span><span><strong>LOCATION:</strong> '+esc(i.location||'—')+'</span>'+(i.item_note?'<span class="item-note-inline-v238"><strong>NOTE:</strong> '+esc(i.item_note)+'</span>':'')+'</div><div class="item-info-value-v237"><span>SALE PRICE:</span> <b>'+money(i.sale_price)+'</b></div><div class="item-info-value-v237 stock-right"><span>STOCK QUANTITY:</span> <b class="'+(stock<0?'negative-value':'positive-value')+'">'+(i.item_type==='service'?'—':qty(stock))+'</b></div><div class="item-info-value-v237"><span>RESERVE QUANTITY:</span> <b>'+(i.item_type==='service'?'—':qty(reserved))+'</b></div><div class="item-info-value-v237 stock-right"><span>AVAILABLE FOR SALE:</span> <b class="'+(available<0?'negative-value':'positive-value')+'">'+(i.item_type==='service'?'—':qty(available))+'</b></div><div class="item-info-value-v237"><span>PURCHASE PRICE:</span> <b>'+money(i.purchase_price)+'</b></div><div class="item-info-value-v237 stock-right"><span>STOCK VALUE:</span> <b>'+money(sv)+'</b></div></div></div>';
+    let h='<div class="item-detail-card panel"><div class="item-detail-top"><div><h2>'+esc(i.name)+' <span class="item-share">↗</span></h2><div class="item-subline">'+esc(i.code||i.barcode||'')+'</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+(i.barcode?'<span class="subtle">Barcode: <b>'+esc(i.barcode)+'</b></span>':'')+'<a class="btn" href="<?=e(url('item-ledger'))?>?item='+i.id+'">ITEM STOCK LEDGER</a>'+(i.item_type==='product' && <?=has_permission('items.bundle')?'true':'false'?>?'<button type="button" class="btn primary" onclick="senseLoadItemDialog(\'view\','+i.id+',\'itemBundleModal\')">Manage Bundle</button>':'')+(<?=has_permission('items.note')?'true':'false'?>?'<button type="button" class="btn" onclick="senseLoadItemDialog(\'view\','+i.id+',\'itemNoteModal\')">'+(String(i.item_note||'').trim()?'Edit Note':'+ Add Note')+'</button>':'')+(<?=has_permission('items.adjust')?'true':'false'?>?'<button type="button" class="btn primary adjust-btn" onclick="senseLoadItemDialog(\'view\','+i.id+',\'adjustModal\')">☷ ADJUST ITEM</button>':'')+'</div></div><div class="item-price-grid item-info-grid-v237"><div class="item-inline-meta-row-v237"><span><strong>DESCRIPTION:</strong> '+(i.description?esc(i.description):'—')+'</span><span><strong>WARRANTY:</strong> '+esc(i.warranty||'—')+'</span><span><strong>LOCATION:</strong> '+esc(i.location||'—')+'</span>'+(i.item_note?'<span class="item-note-inline-v238"><strong>NOTE:</strong> '+esc(i.item_note)+'</span>':'')+'</div><div class="item-info-value-v237"><span>SALE PRICE:</span> <b>'+money(i.sale_price)+'</b></div><div class="item-info-value-v237 stock-right"><span>STOCK QUANTITY:</span> <b class="'+(stock<0?'negative-value':'positive-value')+'">'+(i.item_type==='service'?'—':qty(stock))+'</b></div><div class="item-info-value-v237"><span>RESERVE QUANTITY:</span> <b>'+(i.item_type==='service'?'—':qty(reserved))+'</b></div><div class="item-info-value-v237 stock-right"><span>AVAILABLE FOR SALE:</span> <b class="'+(available<0?'negative-value':'positive-value')+'">'+(i.item_type==='service'?'—':qty(available))+'</b></div><div class="item-info-value-v237"><span>PURCHASE PRICE:</span> <b>'+money(i.purchase_price)+'</b></div><div class="item-info-value-v237 stock-right"><span>STOCK VALUE:</span> <b>'+money(sv)+'</b></div></div></div>';
     if(i.item_type==='product'&&b.length){h+='<div class="panel item-bundle-card" style="margin-top:10px"><div class="panel-head"><div><h2>BUNDLE / INCLUDED ITEMS</h2><span class="subtle">Included items are added with the configured unit price and quantity.</span></div></div><div class="table-wrap"><table><thead><tr><th>ITEM</th><th>PRICE/UNIT</th><th>QTY</th></tr></thead><tbody>'+b.map(x=>'<tr><td>└─ '+esc(x.name)+'</td><td>'+money(x.unit_price)+'</td><td>'+qty(x.quantity)+' '+esc(x.unit_symbol||'')+'</td></tr>').join('')+'</tbody></table></div></div>';}
     h+='<div class="item-transactions panel"><div class="panel-head"><h2>TRANSACTIONS</h2><div class="tx-tools"><input class="input" id="itemTxSearchAjax" placeholder="⌕ Search"><span class="export-icon">▣</span></div></div><div class="table-wrap"><table><thead><tr><th>DATE &amp; TIME</th><th>TYPE / NO</th><th>NAME</th><th>QUANTITY</th><th>PRICE/UNIT</th><th>STATUS</th><th></th></tr></thead><tbody>';
      if(tx.length) tx.forEach(x=>{const t=String(x.txn_type||''),label=({sale:'Sale',purchase:'Purchase',sale_return:'Sale Return',purchase_return:'Purchase Return',reversal:'Stock Reversal',payment_in:'Payment In',payment_out:'Payment Out',manual_add:'Stock Adjustment',manual_reduce:'Stock Adjustment',opening_stock:'Opening Stock',opening_adjustment:'Opening Stock Adjustment',delivery_challan:'Delivery Challan'})[t]||t.replace(/_/g,' '),sid=Number(x.source_transaction_id||0),stockId=Number(x.stock_movement_id||0),doc=x.document_no||'—',docUrl=t==='sale'&&sid?'<?=e(url('sales'))?>?view='+sid:t==='purchase'&&sid?'<?=e(url('purchase'))?>?view='+sid:'',sourceRoute=t==='sale'?'sales':'purchase',editRoute=t==='sale'?'sale-new':'purchase-new',isDocTx=(t==='sale'||t==='purchase')&&sid>0,isDeletedDocTx=isDocTx&&!!x.deleted_at,isSystemMove=t==='reversal',isLinkedMove=!!x.raw_transaction_id&&!isDocTx,txViewUrl=isDocTx?(editRoute+'?edit='+sid):(base+'?tab='+encodeURIComponent(tab())+'&view='+encodeURIComponent(i.id)+(stockId?'&stock_view='+encodeURIComponent(stockId):'')),txDeleteAction=isDocTx?sourceRoute:(base+'?tab='+encodeURIComponent(tab())+'&view='+encodeURIComponent(i.id)),txDeleteFields=isDocTx?'<input type="hidden" name="action" value="delete"><input type="hidden" name="transaction_id" value="'+sid+'">':'<input type="hidden" name="item_tx_action" value="delete_stock"><input type="hidden" name="item_id" value="'+i.id+'"><input type="hidden" name="stock_id" value="'+stockId+'">',menu=(isDeletedDocTx?'<span class="subtle" title="This document is in Recycle Bin">Deleted</span>':isSystemMove?'<span class="subtle" title="System-generated stock reversal">System</span>':isLinkedMove?'<span class="subtle" title="Linked to a transaction">Linked</span>':'<button type="button" aria-label="Transaction actions" aria-expanded="false" onclick="return SutoTxV72.toggle(this,event)" style="width:32px;height:32px;padding:0;border:1px solid #cfd8e3;background:#fff!important;color:#334155;border-radius:7px;cursor:pointer;font-size:18px;line-height:30px;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,.08);">⋮</button><div class="tx-action-menu-v72" hidden style="position:fixed;display:none;min-width:165px;padding:6px;background:#fff!important;color:#1f2937!important;border:1px solid #dbe3ee;border-radius:9px;box-shadow:0 14px 36px rgba(15,23,42,.18);z-index:2147483647;"><a href="'+esc(txViewUrl)+'" style="display:block;width:100%;box-sizing:border-box;padding:9px 11px;border-radius:6px;background:#fff!important;color:#1f2937!important;text-decoration:none;">View/Edit</a><form method="post" action="'+esc(txDeleteAction)+'" style="margin:0" onsubmit="return confirm(\'Delete this transaction? It will move to Recycle Bin.\');"><input type="hidden" name="_csrf" value="<?=e(csrf_token())?>">'+txDeleteFields+'<button type="submit" style="display:block;width:100%;box-sizing:border-box;padding:9px 11px;border:0;border-radius:6px;background:#fff!important;color:#1f2937!important;text-align:left;cursor:pointer;">Delete</button></form></div>'); h+='<tr><td>'+dt(x.txn_date)+'</td><td>'+esc(label)+' '+(docUrl?'<a class="tx-doc-link" href="'+esc(docUrl)+'">'+esc(doc)+'</a>':esc(doc))+'</td><td>'+esc(x.party_name||label)+'</td><td>'+qty(x.qty)+' '+esc(i.unit_symbol||'')+'</td><td>'+money(x.unit_price)+'</td><td><span class="tx-status">'+esc(x.status||'')+'</span></td><td class="tx-more" style="width:52px;text-align:center">'+menu+'</td></tr>';});
     else h+='<tr><td colspan="7" class="subtle">No transactions for this item yet.</td></tr>';
     h+='</tbody></table></div></div>';
-    detail.innerHTML=h; localStorage.setItem('sense.selectedItem',JSON.stringify({id:Number(i.id),tab:tab()}));
+    detail.innerHTML=h;
+    // localStorage is optional; a browser privacy setting must never break item selection.
+    try{localStorage.setItem('sense.selectedItem',JSON.stringify({id:Number(i.id),tab:tab()}));}catch(_){}
     try{const u=new URL(location.href);u.searchParams.delete('view');u.searchParams.delete('edit');u.searchParams.delete('stock_view');history.replaceState({},'',u.pathname+(u.search?'?'+u.searchParams.toString():''));}catch(_){}
   }
 
-  async function selectItem(id){
+  let senseItemSelectionRequest=0;
+  async function selectItem(id,fallbackHref){
+    const itemId=String(id||'').trim();
+    if(!itemId)return;
+    const requestId=++senseItemSelectionRequest;
     detail.innerHTML='<div class="panel empty-detail"><div class="empty-icon">▣</div><h2>Loading Item…</h2><p class="subtle">Please wait.</p></div>';
-    try{const res=await fetch(api+'?id='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}}),d=await res.json();if(!res.ok||!d?.ok)throw new Error(d?.error||'Item could not be loaded.');render(d);}
-    catch(e){detail.innerHTML='<div class="panel empty-detail"><div class="empty-icon">!</div><h2>Unable to load item</h2><p class="subtle">'+esc(e.message||'Please reload the Items page.')+'</p></div>';}
+    try{
+      const res=await fetch(api+'?id='+encodeURIComponent(itemId),{
+        credentials:'same-origin',
+        cache:'no-store',
+        headers:{Accept:'application/json'}
+      });
+      const raw=await res.text();
+      let d;
+      try{d=JSON.parse(raw);}catch(_){throw new Error('Item details API returned an invalid response.');}
+      if(!res.ok||!d?.ok)throw new Error(d?.error||('Item could not be loaded (HTTP '+res.status+').'));
+      if(requestId!==senseItemSelectionRequest)return;
+      render(d);
+    }catch(e){
+      if(requestId!==senseItemSelectionRequest)return;
+      // Progressive fallback: load the server-rendered item detail view.
+      // This also covers blocked/failed AJAX requests and JavaScript edge cases.
+      const target=fallbackHref||(
+        base+'?tab='+encodeURIComponent(tab())+'&view='+encodeURIComponent(itemId)
+      );
+      try{
+        const fallback=new URL(target,location.href);
+        if(fallback.href!==location.href){
+          location.assign(fallback.href);
+          return;
+        }
+      }catch(_){}
+      detail.innerHTML='<div class="panel empty-detail"><div class="empty-icon">!</div><h2>Unable to load item</h2><p class="subtle">'+esc(e.message||'Please reload the Items page.')+'</p></div>';
+    }
   }
 
   function senseBundleEsc(value){
@@ -1130,24 +1162,52 @@ window.SutoTxV72=(function(){
   };
 
   document.addEventListener('click',function(e){
-    const link=e.target.closest('.item-master-main');
+    const target=e.target;
+    const link=(target instanceof Element)?target.closest('.item-master-main'):null;
     if(!link)return;
-    e.preventDefault();
+    // Preserve open-in-new-tab and other native link gestures.
+    if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
     const row=link.closest('.item-master-row');
-    selectItem(row?.dataset.itemId);
+    const id=row?.dataset.itemId||link.dataset.itemSelect||'';
+    if(!id)return;
+    e.preventDefault();
+    selectItem(id,link.href);
   });
+
   document.addEventListener('DOMContentLoaded',function(){
+    const params=new URLSearchParams(location.search);
+    const initialView=params.get('view');
+    if(initialView){
+      // PHP has already rendered this item on the server. Do not issue a
+      // second AJAX request on first paint; keep that server-rendered detail.
+      try{localStorage.setItem('sense.selectedItem',JSON.stringify({id:Number(initialView),tab:tab()}));}catch(_){}
+      try{
+        params.delete('view');
+        params.delete('edit');
+        params.delete('stock_view');
+        history.replaceState({},'',location.pathname+(params.toString()?'?'+params.toString():''));
+      }catch(_){}
+      return;
+    }
+
     try{
       const keepTab=tab();
       history.replaceState({},'',location.pathname+(keepTab?'?tab='+encodeURIComponent(keepTab):''));
     }catch(_){}
-    const saved=localStorage.getItem('sense.selectedItem');
+
     let savedObj=null;
-    try{savedObj=saved?JSON.parse(saved):null;}catch(_){savedObj=null;}
-    const row=savedObj&&savedObj.tab===tab()
-      ?document.querySelector('.item-master-row[data-item-id="'+CSS.escape(String(savedObj.id))+'"]')
-      :document.querySelector('.item-master-row.selected');
-    if(row)selectItem(row.dataset.itemId);
+    try{
+      const saved=localStorage.getItem('sense.selectedItem');
+      savedObj=saved?JSON.parse(saved):null;
+    }catch(_){savedObj=null;}
+
+    let row=null;
+    try{
+      row=savedObj&&savedObj.tab===tab()
+        ?document.querySelector('.item-master-row[data-item-id="'+CSS.escape(String(savedObj.id))+'"]')
+        :document.querySelector('.item-master-row.selected');
+    }catch(_){}
+    if(row)selectItem(row.dataset.itemId,row.querySelector('.item-master-main')?.href);
   });
 
 })();
