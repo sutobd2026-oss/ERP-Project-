@@ -269,6 +269,7 @@ if($route==='dashboard'){
   <div class="dashboard-grid">
     <section class="dashboard-blur-target">
       <div class="cards-top">
+        <?php if(has_permission('dashboard.sales_chart')): ?>
         <div class="sales-card">
           <div class="card-head dashboard-chart-head">
             <h3><span class="dashboard-chart-total"><?=$dashboardMoney((float)$saleData['total'])?></span></h3>
@@ -284,6 +285,8 @@ if($route==='dashboard'){
             <div class="subtle dashboard-report">Report: From <?=e($report($saleData))?></div>
           </div>
         </div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.expense_chart')): ?>
         <div class="expense-card">
           <div class="card-head dashboard-chart-head">
             <h3><span class="dashboard-chart-total expense-total"><?=$dashboardMoney((float)$expenseData['total'])?></span></h3>
@@ -298,8 +301,10 @@ if($route==='dashboard'){
             <div class="subtle dashboard-report">Report: From <?=e($report($expenseData))?></div>
           </div>
         </div>
+        <?php endif; ?>
       </div>
       <div class="mid-cards">
+        <?php if(has_permission('dashboard.receivable')): ?>
         <div class="metric-card receivable-card">
           <div class="label" style="color:#16a34a">↓ You'll Receive</div>
           <div class="value"><?=$dashboardMoney((float)$receive)?></div>
@@ -310,6 +315,8 @@ if($route==='dashboard'){
             <?php $rMore=max(0,count($receivableRows)-$rShown); if($rMore>0): ?><div class="party-more">+ <?=$rMore?> More</div><?php elseif(!$rShown): ?><div class="empty">You don't have any pending amount to be received</div><?php endif; ?>
           </div>
         </div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.payable')): ?>
         <div class="metric-card payable-card">
           <div class="label" style="color:#ef4444">↑ You'll Pay</div>
           <div class="value"><?=$dashboardMoney((float)$pay)?></div>
@@ -320,7 +327,10 @@ if($route==='dashboard'){
             <?php $pMore=max(0,count($payableRows)-$pShown); if($pMore>0): ?><div class="party-more">+ <?=$pMore?> More</div><?php elseif(!$pShown): ?><div class="empty">You don't have any pending amount to be paid</div><?php endif; ?>
           </div>
         </div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.purchase_metric')): ?>
         <div class="metric-card"><div class="label">🛒 Purchase <span class="subtle">This Month</span></div><div class="value"><?=$dashboardMoney((float)$purchase)?></div><div class="empty"><?= $purchase>0?'Purchase transactions entered this month.':'You have no purchased items entered for selected time.' ?></div></div>
+        <?php endif; ?>
       </div>
       <?php
       $dashUpdates=[];
@@ -330,6 +340,7 @@ if($route==='dashboard'){
           $dashUpdates=$du->fetchAll();
       }catch(Throwable $e){}
       ?>
+      <?php if(has_permission('dashboard.company_updates')): ?>
       <div class="panel" style="margin-top:14px"><div class="panel-head"><h2>Company Updates</h2><a href="<?=e(url('company-network'))?>">View all</a></div>
         <?php if($dashUpdates): foreach($dashUpdates as $du): ?>
           <div style="padding:11px 0;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start">
@@ -340,22 +351,45 @@ if($route==='dashboard'){
           <div class="empty">No company updates yet.</div>
         <?php endif; ?>
       </div>
+      <?php endif; ?>
 
+      <?php if(has_permission('dashboard.recent_transactions')): ?>
       <div class="panel" style="margin-top:14px"><div class="panel-head"><h2>Recent Transactions</h2><a href="<?=e(url('transactions'))?>">View all</a></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Document</th><th>Type</th><th>Total</th><th>Due</th></tr></thead><tbody><?php $st=db()->prepare('SELECT txn_date,document_no,txn_type,total,due FROM transactions WHERE company_id=? AND deleted_at IS NULL ORDER BY id DESC LIMIT 8');$st->execute([$cid]);foreach($st as $r):?><tr><td><?=e(!empty($r['txn_date'])?date('d/m/Y',strtotime($r['txn_date'])):'—')?></td><td><?=e($r['document_no'])?></td><td><?=e(ucwords(str_replace('_',' ',$r['txn_type'])))?></td><td><?=$dashboardMoney((float)$r['total'])?></td><td><?=$dashboardMoney((float)$r['due'])?></td></tr><?php endforeach;if(!$st->rowCount()):?><tr><td colspan="5" class="subtle">No recent transactions.</td></tr><?php endif;?></tbody></table></div></div>
+      <?php endif; ?>
     </section>
     <aside class="right-stack">
       <div class="dashboard-sensitive-right dashboard-blur-target">
         <div class="right-head">Pinned cards</div>
+        <?php if(has_permission('dashboard.current_net_worth')): ?>
         <div class="right-card current-net-worth-card <?=((float)$currentNetWorth<0)?'net-worth-negative':''?>"><span class="pin-star">★</span><div class="title">Current Net Worth</div><div class="value"><?=$dashboardMoney((float)$currentNetWorth)?></div><div class="current-net-worth-formula">Stock + Receivable + Cash &amp; Bank − Payable</div></div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.stock_value')): ?>
         <div class="right-card"><span class="pin-star">★</span><div class="title">Stock Value</div><div class="value"><?=$dashboardMoney((float)$stockValue)?></div></div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.cash_in_hand')): ?>
         <a href="<?=e(url('cash'))?>" class="right-card dashboard-cash-link <?=((float)$cash<0)?'cash-negative-warning':''?>"><span class="pin-star">★</span><div class="title">Cash In hand</div><div class="value cash-in-hand-value <?=((float)$cash<0)?'cash-negative-value':''?>"><?=$dashboardMoney((float)$cash)?></div></a>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.low_stocks')): ?>
         <div class="right-head">Stock Inventory</div><div class="right-card low"><div class="title">Low Stocks</div><?php if($low):foreach($low as $l):?><div style="display:flex;justify-content:space-between;margin-top:10px;font-size:13px"><span><?=e($l['name'])?></span><span style="color:#ef4444"><?=number_format((float)$l['stock'],0)?></span></div><?php endforeach;else:?><div class="subtle" style="margin-top:10px">No low stock items.</div><?php endif;?></div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.cash_bank')): ?>
         <div class="right-head">Cash & Bank</div><div class="right-card"><div class="title">Bank Accounts</div><div class="value"><?=(int)db()->query('SELECT COUNT(*) FROM bank_accounts WHERE company_id='.(int)$cid)->fetchColumn()?></div></div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.loan_accounts')): ?>
         <div class="right-card"><div class="title">Loan Accounts</div><div class="value">0</div></div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.sale_summary')): ?>
         <div class="right-card"><div class="title">Sale</div><div class="value"><?=$dashboardMoney((float)$saleData['total'])?></div></div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.sale_orders')): ?>
         <div class="right-card"><div class="title">Sale Orders</div><div class="value"><?php $st=db()->prepare('SELECT COUNT(*) FROM transactions WHERE company_id=? AND txn_type="sale_order" AND deleted_at IS NULL');$st->execute([$cid]);echo (int)$st->fetchColumn();?></div></div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.delivery_challan')): ?>
         <div class="right-card"><div class="title">Delivery Challan</div><div class="value"><?php $st=db()->prepare('SELECT COUNT(*) FROM transactions WHERE company_id=? AND txn_type="delivery_challan" AND deleted_at IS NULL');$st->execute([$cid]);echo (int)$st->fetchColumn();?></div></div>
+        <?php endif; ?>
+        <?php if(has_permission('dashboard.purchase_summary')): ?>
         <div class="right-card"><div class="title">Purchase</div><div class="value"><?=$dashboardMoney((float)$purchase)?></div></div>
+        <?php endif; ?>
       </div>
     </aside>
   </div>
