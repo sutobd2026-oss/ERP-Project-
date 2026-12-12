@@ -594,7 +594,7 @@ function delivery_challan_new(): void {
       <div class="entry-actions"><div style="display:flex;gap:8px"><button type="button" class="btn" onclick="dcAddRow()">+ Add Row</button><button type="button" class="btn" onclick="senseOpenInlineProductModal('#dcRows','delivery')">+ Add Product</button></div><span class="dc-items-total"><b>Items Total</b> <strong id="dcSubtotal">৳0.00</strong><?php if($showProductWeight): ?><b style="margin-left:12px">Product Weight (kg)</b> <strong id="dcProductWeightTotal">0 kg</strong><?php endif; ?></span></div>
       <div class="dc-summary-grid">
         <div class="dc-summary-spacer dc-description-box">
-          <div class="form-group"><label>Add Description</label><textarea name="notes" rows="3" placeholder="Optional delivery note"><?=e($editMode?(string)($editTx['notes']??''):'')?></textarea></div>
+          <div class="form-group"><label>Add Description##</label><textarea name="notes" rows="3" placeholder="Optional delivery note"><?=e($editMode?(string)($editTx['notes']??''):'')?></textarea></div>
           <?php render_company_seller_select_v250($sellerRows,$selectedSellerId,(string)($editTx['created_by_name']??$u['name']??'')); ?>
         </div>
         <div class="dc-summary-box">
