@@ -499,8 +499,8 @@ function duplicateTxnRow(btn){
     display:flex!important;align-items:flex-start!important;min-width:0!important;padding-top:22px!important;
   }
   body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-add-party-slot .btn{
-    width:100%!important;height:34px!important;min-height:34px!important;padding:0 8px!important;white-space:nowrap!important;
-    display:inline-flex!important;align-items:center!important;justify-content:center!important;font-size:12px!important;
+    width:100%!important;height:40px!important;min-height:40px!important;padding:0 8px!important;white-space:nowrap!important;
+    display:inline-flex!important;align-items:center!important;justify-content:center!important;font-size:14px!important;
   }
 }
 .sale-invoice-ui .sale-customer-hint{margin-top:3px!important;font-size:10px!important;line-height:1.2!important;color:#8491a2!important}
@@ -512,7 +512,7 @@ body:has(.transaction-form.txn-compact) .sale-invoice-ui .entry-table table td{
 }
 body:has(.transaction-form.txn-compact) .sale-invoice-ui .entry-table table td:nth-child(7) .amount-input{
   display:block!important;position:static!important;top:auto!important;transform:none!important;margin:0!important;
-  width:100%!important;height:34px!important;vertical-align:top!important;
+  width:100%!important;height:40px!important;vertical-align:top!important;
 }
 body:has(.transaction-form.txn-compact) .sale-invoice-ui .entry-table table td.txn-row-index-cell{
   display:flex!important;align-items:flex-start!important;justify-content:center!important;gap:4px!important;padding-top:7px!important;
@@ -534,8 +534,8 @@ body:has(.transaction-form.txn-compact) .sale-invoice-ui .entry-table table td.t
 @media(max-width:850px){
   body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-entry-top{grid-template-columns:minmax(0,1fr) 112px!important;gap:8px!important}
   body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-customer-column{grid-column:1!important}
-  body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-add-party-slot{grid-column:2!important;grid-row:1!important;padding-top:23px!important}
-  body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-add-party-slot .btn{width:100%!important;padding:0 5px!important;font-size:11px!important}
+  body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-add-party-slot{grid-column:2!important;grid-row:1!important;padding-top:17px!important}
+  body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-add-party-slot .btn{width:100%!important;padding:0 5px!important;font-size:12px!important}
   body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-entry-top>.entry-right.sale-invoice-meta{
     display:grid!important;grid-column:1/-1!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:8px!important;
   }
