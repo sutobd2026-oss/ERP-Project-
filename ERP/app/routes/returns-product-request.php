@@ -494,8 +494,8 @@ function delivery_challan_new(): void {
 .delivery-entry-form.sale-invoice-ui .txn-delete-btn{font-size:13px!important}
 .delivery-entry-form.sale-invoice-ui .txn-delete-btn:hover{background:#fff5f5!important;color:#dc4a4a!important;border-color:#f1c1c1!important}
 .delivery-entry-form.sale-invoice-ui .bundle-child-row td{background:#fbfdff!important}
-.delivery-entry-form.sale-invoice-ui .bundle-child-label{margin:0!important;height:27px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;padding:3px 8px!important;border:1px solid #e5ebf2!important;border-radius:6px!important;background:#fff!important;font-size:9.5px!important}
-.delivery-entry-form.sale-invoice-ui .bundle-child-label span:last-child{font-size:8.5px!important;font-weight:800!important;color:#0f8a5a!important}
+.delivery-entry-form.sale-invoice-ui .bundle-child-label{margin:0!important;height:40px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;padding:3px 8px!important;border:1px solid #e5ebf2!important;border-radius:6px!important;background:#fff!important;font-size:9.5px!important}
+.delivery-entry-form.sale-invoice-ui .bundle-child-label span:last-child{font-size:14px!important;color:#0f8a5a!important}
 
 .delivery-entry-form.sale-invoice-ui .entry-table .dc-amt{display:table-cell!important;vertical-align:top!important;padding:5px 7px!important;text-align:right!important;white-space:nowrap!important;font-variant-numeric:tabular-nums!important}
 .delivery-entry-form.sale-invoice-ui .entry-table .amount-input{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;height:34px!important;box-sizing:border-box!important;padding:0 5px!important;text-align:right!important;border:1px solid #cfd9e5!important;border-radius:7px!important;background:#fff!important;color:#26354a!important;font-weight:700!important}
