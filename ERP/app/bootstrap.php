@@ -224,7 +224,12 @@ function sense_v203_deny(string $permission, string $message = ''): never {
 
 function sense_permission_catalog_v261(): array {
     return [
-        ['code'=>'dashboard','label'=>'Dashboard','actions'=>['view']],
+        ['code'=>'dashboard','label'=>'Dashboard','actions'=>[
+            'view','sales_chart','expense_chart','receivable','payable','purchase_metric',
+            'company_updates','recent_transactions','current_net_worth','stock_value',
+            'cash_in_hand','cash_bank','loan_accounts','sale_summary','sale_orders',
+            'delivery_challan','purchase_summary','low_stocks','widgets_configured'
+        ]],
         ['code'=>'parties','label'=>'Parties & Ledgers','actions'=>['view','add','edit','delete','note','review','labels','import','export']],
         ['code'=>'items','label'=>'Items & Stock','actions'=>['view','add','edit','delete','note','adjust','bundle','barcode','import','export','print']],
         ['code'=>'sales','label'=>'Sales Invoices','actions'=>['view','add','edit','delete','print','export']],
@@ -259,6 +264,15 @@ function sense_permission_action_labels_v261(): array {
         'print'=>'Print','export'=>'Export','approve'=>'Approve / Convert',
         'note'=>'Manage Notes','review'=>'Publish Review','labels'=>'Manage Labels','adjust'=>'Adjust Stock','bundle'=>'Manage Bundle','barcode'=>'Generate Barcode','import'=>'Import',
         'backup'=>'Create Backup','restore'=>'Restore',
+        'sales_chart'=>'Sale (Chart)','expense_chart'=>'Expense (Chart)',
+        'receivable'=>'You’ll Receive','payable'=>'You’ll Pay',
+        'purchase_metric'=>'Purchase (This Month)','company_updates'=>'Company Updates',
+        'recent_transactions'=>'Recent Transactions','current_net_worth'=>'Current Net Worth',
+        'stock_value'=>'Stock Value','cash_in_hand'=>'Cash In Hand',
+        'cash_bank'=>'Cash & Bank','loan_accounts'=>'Loan Accounts',
+        'sale_summary'=>'Sale (Summary Card)','sale_orders'=>'Sale Orders',
+        'delivery_challan'=>'Delivery Challan','purchase_summary'=>'Purchase (Summary Card)',
+        'low_stocks'=>'Low Stocks',
     ];
 }
 
@@ -347,6 +361,31 @@ function sense_ensure_module_permissions_v261(): void {
                 if(!$hasOldGrant->fetchColumn())continue;
                 foreach($targetCodes as $targetCode)$copyGrant->execute([$roleId,$targetCode]);
             }
+        }
+
+        // v262: existing roles with Dashboard access initially keep every dashboard
+        // widget. A hidden marker records that the role has entered granular setup,
+        // so later unchecking a widget is respected and never re-granted on refresh.
+        $dashboardWidgets=[];
+        foreach($catalog as $module){
+            if($module['code']!=='dashboard')continue;
+            foreach($module['actions'] as $action){
+                if(!in_array($action,['view','widgets_configured'],true))$dashboardWidgets[]='dashboard.'.$action;
+            }
+            break;
+        }
+        $hasDashboardView=$pdo->prepare('SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=? AND p.code="dashboard.view" LIMIT 1');
+        $hasWidgetMarker=$pdo->prepare('SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id WHERE rp.role_id=? AND p.code="dashboard.widgets_configured" LIMIT 1');
+        $grantDashboardPermission=$pdo->prepare('INSERT IGNORE INTO role_permissions(role_id,permission_id) SELECT ?,id FROM permissions WHERE code=?');
+        $roles->execute([$cid]);
+        foreach($roles->fetchAll(PDO::FETCH_ASSOC) as $role){
+            $roleId=(int)$role['id'];
+            $hasWidgetMarker->execute([$roleId]);
+            if($hasWidgetMarker->fetchColumn())continue;
+            $hasDashboardView->execute([$roleId]);
+            if(!$hasDashboardView->fetchColumn())continue;
+            foreach($dashboardWidgets as $widgetCode)$grantDashboardPermission->execute([$roleId,$widgetCode]);
+            $grantDashboardPermission->execute([$roleId,'dashboard.widgets_configured']);
         }
     }catch(Throwable $e){
         error_log('v261 module permissions seed/migration: '.$e->getMessage());
