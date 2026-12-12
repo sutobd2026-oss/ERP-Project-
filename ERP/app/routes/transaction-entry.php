@@ -496,7 +496,7 @@ function duplicateTxnRow(btn){
   body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-entry-top>.sale-customer-column{min-width:0!important}
   body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-entry-top>.entry-right.sale-invoice-meta{display:contents!important}
   body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-add-party-slot{
-    display:flex!important;align-items:flex-start!important;min-width:0!important;padding-top:22px!important;
+    display:flex!important;align-items:flex-start!important;min-width:0!important;padding-top:17px!important;
   }
   body:has(.transaction-form.txn-compact) .sale-invoice-ui .sale-add-party-slot .btn{
     width:100%!important;height:40px!important;min-height:40px!important;padding:0 8px!important;white-space:nowrap!important;
