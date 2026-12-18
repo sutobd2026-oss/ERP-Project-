@@ -353,6 +353,7 @@ if($route==='parties'){
             });
             while(list.firstChild)list.removeChild(list.firstChild);
             all.forEach(function(row){if(row._senseShow)list.appendChild(row);});
+            window.senseApplyPartyAmountSortV1?.();
           }
           clearTimeout(window.__sensePartySearchTimer);
           render(null);
@@ -433,10 +434,15 @@ if($route==='parties'){
           input.addEventListener('keydown',function(e){if(e.key==='Enter')e.preventDefault();});
         });
         </script>
-        <div class="party-list-head-v110"><span>PARTY</span><span>AMOUNT</span></div>
+        <style>
+.party-list-head-sort-v1{grid-template-columns:minmax(0,1fr) 142px!important}
+.party-amount-sort-head-v1{display:flex;align-items:center;justify-content:flex-end;gap:5px;min-width:0}
+.party-amount-sort-v1{width:96px;min-width:0;height:27px;padding:2px 4px;border:1px solid #d8dee7;border-radius:5px;background:#fff;color:#475569;font:500 10px/1.2 Roboto,Arial,sans-serif}
+</style>
+<div class="party-list-head-v110 party-list-head-sort-v1"><span>PARTY</span><span class="party-amount-sort-head-v1"><span>AMOUNT</span><select id="partyAmountSortV1" class="party-amount-sort-v1" aria-label="Sort parties by amount"><option value="none">None</option><option value="asc">Small to Large</option><option value="desc">Large to Small</option></select></span></div>
         <div class="party-list-v110">
-          <?php foreach($rows as $r): $rb=(float)$r['opening_balance']+(float)$r['calculated_balance']; $href=$partyUrl(['id'=>(int)$r['id']]); ?>
-            <div class="party-list-row-v110 <?=((int)$r['id']===$selectedId?'active':'')?>" data-party-id="<?=e((string)$r['id'])?>" data-party-search="<?=e(strtolower($r['name'].' '.$r['phone'].' '.$r['email']))?>">
+          <?php foreach($rows as $partySortIndex=>$r): $rb=(float)$r['opening_balance']+(float)$r['calculated_balance']; $href=$partyUrl(['id'=>(int)$r['id']]); ?>
+            <div class="party-list-row-v110 <?=((int)$r['id']===$selectedId?'active':'')?>" data-party-id="<?=e((string)$r['id'])?>" data-party-search="<?=e(strtolower($r['name'].' '.$r['phone'].' '.$r['email']))?>" data-party-amount="<?=e(number_format(abs($rb),6,'.',''))?>" data-party-order="<?=$partySortIndex?>">
               <a class="party-row-link-v111" href="<?=e($href)?>">
                 <span class="party-avatar-v110">@</span>
                 <span class="party-main-v110"><span class="party-name-row-v203"><b><?=e($r['name'])?></b><span class="party-status-pills-v203"><?php if((int)($r['note_count']??0)>0): ?><span class="party-status-pill-v203 note"><?=((int)$r['note_count'])?> Note<?=((int)$r['note_count'])===1?'':'s'?></span><?php endif; ?><?php if(in_array('customer',$r['roles']??[],true)): ?><?php $rc=(int)($r['public_review_count']??0); if($rc>0): ?><span class="party-status-pill-v203 review">★ <?=$rc?> Review<?=($rc===1?'':'s')?></span><?php endif; ?><?php endif; ?></span></span><small><?=e($r['phone'])?></small><?php if(in_array('customer',$r['roles']??[],true) && !empty($r['customer_label_names'])): ?><span class="party-customer-labels-v203"><?php foreach($r['customer_label_names'] as $cln): ?><span class="party-customer-label-v203"><?=e($cln)?></span><?php endforeach; ?></span><?php endif; ?></span>
@@ -452,6 +458,25 @@ if($route==='parties'){
           <?php endforeach; if(!$rows): ?><div class="party-empty-v110">No parties found.</div><?php endif; ?>
         </div>
       </aside>
+      <script>
+        window.senseApplyPartyAmountSortV1=function(){
+          const list=document.querySelector('.party-list-v110');
+          const select=document.getElementById('partyAmountSortV1');
+          if(!list||!select)return;
+          const mode=select.value||'none';
+          const rows=Array.from(list.querySelectorAll('.party-list-row-v110'));
+          rows.sort(function(a,b){
+            const originalA=Number(a.dataset.partyOrder||0),originalB=Number(b.dataset.partyOrder||0);
+            if(mode==='none')return originalA-originalB;
+            const amountA=Number(a.dataset.partyAmount||0),amountB=Number(b.dataset.partyAmount||0);
+            const diff=(amountA-amountB)*(mode==='desc'?-1:1);
+            return diff||(originalA-originalB);
+          });
+          rows.forEach(function(row){list.appendChild(row);});
+        };
+        document.getElementById('partyAmountSortV1')?.addEventListener('change',window.senseApplyPartyAmountSortV1);
+        document.addEventListener('DOMContentLoaded',window.senseApplyPartyAmountSortV1);
+        </script>
       <section class="party-detail-v110">
         <?php if($selected): ?>
           <div class="party-detail-card-v110 party-detail-card-v202">
