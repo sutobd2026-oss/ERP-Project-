@@ -385,7 +385,9 @@ page_start('Items');
       .items-shell .item-products-toolbar .item-add-btn{margin:0!important;flex:0 0 auto!important;border-radius:6px!important;white-space:nowrap;}
       .items-shell .item-products-toolbar .item-search-wrap{flex:1 1 auto!important;min-width:0!important;padding:0!important;border:0!important;background:transparent!important;}
       .items-shell .item-products-toolbar .item-search-wrap input{display:block;width:100%!important;min-width:0!important;height:38px;box-sizing:border-box;}
-      .items-shell .item-master-head{grid-template-columns:minmax(0,1fr) 100px;}
+      .items-shell .item-master-head{grid-template-columns:minmax(0,1fr) 144px!important;}
+      .items-shell .item-master-sort-head-v1{display:flex;align-items:center;justify-content:flex-end;gap:5px;min-width:0;color:#6b7581;font-size:11px;font-weight:700;}
+      .items-shell .item-quantity-sort-v1{width:88px;min-width:0;height:27px;padding:2px 4px;border:1px solid #d8dee7;border-radius:5px;background:#fff;color:#475569;font:500 10px/1.2 Roboto,Arial,sans-serif;}
       .items-shell .item-master-row{grid-template-columns:minmax(0,1fr) 70px 34px!important;}
       .items-shell .item-master-name{font-size:13px;}
       .items-shell .item-master-meta{font-size:10.5px;}
@@ -578,7 +580,7 @@ page_start('Items');
             <div class="add-item-split"><button type="button" class="btn item-add-btn" onclick="openModal('itemModal')">＋ Add Service</button></div>
           </div>
           <?php endif; ?>
-          <div class="item-master-head"><span>ITEM</span><span>QUANTITY</span></div>
+          <div class="item-master-head"><span>ITEM</span><span class="item-master-sort-head-v1"><span>QUANTITY</span><?php if($tab==='products'): ?><select id="itemQuantitySortV1" class="item-quantity-sort-v1" aria-label="Sort products by quantity"><option value="none">None</option><option value="asc">Low to High</option><option value="desc">High to Low</option></select><?php endif; ?></span></div>
           <?php if($tab!=='products'): ?>
         
           <?php endif; ?>
@@ -587,16 +589,21 @@ page_start('Items');
             const list=document.getElementById('itemListBody');
             if(!list||list._senseItemTemplates)return;
             list._senseItemTemplates=[...list.querySelectorAll('.item-master-row')].map(function(row){
-              return {id:String(row.dataset.itemId||''),name:String(row.dataset.name||'').toLowerCase(),html:row.outerHTML};
+              return {id:String(row.dataset.itemId||''),name:String(row.dataset.name||'').toLowerCase(),quantity:Number(row.dataset.quantity||0),order:row.dataset.sortOrder!==undefined?Number(row.dataset.sortOrder):0,html:row.outerHTML};
             });
           }
-          document.addEventListener('DOMContentLoaded',senseCaptureItemTemplates);
+          document.addEventListener('DOMContentLoaded',function(){
+            senseCaptureItemTemplates();
+            const sort=document.getElementById('itemQuantitySortV1');
+            const search=document.getElementById('itemSearch');
+            sort?.addEventListener('change',function(){if(search)window.senseItemsLiveSearch(search);});
+          });
           window.senseItemsLiveSearch=function(input){
             const list=document.getElementById('itemListBody');
             if(!list)return;
             if(!list._senseItemTemplates){
               list._senseItemTemplates=[...list.querySelectorAll('.item-master-row')].map(function(row){
-                return {id:String(row.dataset.itemId||''),name:String(row.dataset.name||'').toLowerCase(),html:row.outerHTML};
+                return {id:String(row.dataset.itemId||''),name:String(row.dataset.name||'').toLowerCase(),quantity:Number(row.dataset.quantity||0),order:row.dataset.sortOrder!==undefined?Number(row.dataset.sortOrder):0,html:row.outerHTML};
               });
             }
             const templates=list._senseItemTemplates;
@@ -605,8 +612,14 @@ page_start('Items');
             const mySeq=list._senseSearchSeq;
             clearTimeout(window.__senseItemsSearchTimer);
             function paint(rows){
-              list.innerHTML=rows.length
-                ? rows.map(function(x){return x.html;}).join('')
+              const mode=document.getElementById('itemQuantitySortV1')?.value||'none';
+              const ordered=rows.slice();
+              if(mode!=='none') ordered.sort(function(a,b){
+                const diff=(Number(a.quantity||0)-Number(b.quantity||0))*(mode==='desc'?-1:1);
+                return diff || (Number(a.order||0)-Number(b.order||0));
+              });
+              list.innerHTML=ordered.length
+                ? ordered.map(function(x){return x.html;}).join('')
                 : (q?'<div class="item-empty sense-search-empty-row">No matching items found.</div>':'');
             }
             if(!q){
@@ -633,7 +646,7 @@ page_start('Items');
 
           <div id="itemListBody" class="item-master-list">
             <?php $visibleCount=0; foreach($items as $r): if(($tab==='products'&&$r['item_type']!=='product')||($tab==='services'&&$r['item_type']!=='service')||$r['active']!=1)continue; $visibleCount++; ?>
-              <div class="item-master-row <?=($selected&&$selected['id']==$r['id'])?'selected':''?>" data-item-id="<?=e((string)$r['id'])?>" data-name="<?=e(strtolower($r['name'].' '.$r['code'].' '.$r['barcode']))?>">
+              <div class="item-master-row <?=($selected&&$selected['id']==$r['id'])?'selected':''?>" data-item-id="<?=e((string)$r['id'])?>" data-name="<?=e(strtolower($r['name'].' '.$r['code'].' '.$r['barcode']))?>" data-quantity="<?=e((string)($r['current_stock']??0))?>" data-sort-order="<?=$visibleCount-1?>">
                 <?php $itemTxCountSt=$pdo->prepare('SELECT COUNT(*) FROM transaction_items ti JOIN transactions t ON t.id=ti.transaction_id WHERE ti.item_id=? AND t.company_id=?');$itemTxCountSt->execute([(int)$r['id'],$cid]);$itemTxCount=(int)$itemTxCountSt->fetchColumn(); ?>
                 <a class="item-master-main" href="<?=e(url('items?tab='.$tab.'&view='.(int)$r['id']))?>" data-item-select="<?= (int)$r['id'] ?>">
                   <span class="item-master-name"><?=e($r['name'])?></span>
