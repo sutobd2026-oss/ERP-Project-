@@ -203,7 +203,7 @@ function delivery_challans_list(): void {
     $dateTo=$validDateFilter($dateToRaw);
     if($dateFrom!=='' && $dateTo!=='' && $dateFrom>$dateTo){$swap=$dateFrom;$dateFrom=$dateTo;$dateTo=$swap;}
     $statusFilter=strtolower(trim((string)($_GET['status']??'')));
-    if(!in_array($statusFilter,['','open','cancelled'],true))$statusFilter='';
+    if(!in_array($statusFilter,['','open','converted','cancelled'],true))$statusFilter='';
     $sellerFilter=(int)($_GET['seller_id']??0);
     $sellerRows=$pdo->prepare('SELECT id,name,is_active FROM company_sellers WHERE company_id=? ORDER BY is_active DESC,name');
     $sellerRows->execute([$cid]);$sellerOptions=$sellerRows->fetchAll(PDO::FETCH_ASSOC);
@@ -217,6 +217,12 @@ function delivery_challans_list(): void {
     if($statusFilter==='open'){
         $sql.=' AND LOWER(COALESCE(t.status,"")) NOT IN ("cancelled","converted","deleted")
                 AND NOT EXISTS (SELECT 1 FROM transaction_links filter_tl WHERE filter_tl.company_id=t.company_id AND filter_tl.from_transaction_id=t.id AND filter_tl.relation_type="challan_to_sale")';
+    }elseif($statusFilter==='converted'){
+        $sql.=' AND (LOWER(COALESCE(t.status,""))="converted"
+                OR EXISTS (SELECT 1 FROM transaction_links converted_tl
+                           WHERE converted_tl.company_id=t.company_id
+                             AND converted_tl.from_transaction_id=t.id
+                             AND converted_tl.relation_type="challan_to_sale"))';
     }elseif($statusFilter==='cancelled'){
         $sql.=' AND LOWER(COALESCE(t.status,""))="cancelled"';
     }
@@ -245,6 +251,7 @@ function delivery_challans_list(): void {
           <select class="input" name="status" id="deliveryStatusFilter">
             <option value="" <?=$statusFilter===''?'selected':''?>>All Challans</option>
             <option value="open" <?=$statusFilter==='open'?'selected':''?>>Open Challan</option>
+            <option value="converted" <?=$statusFilter==='converted'?'selected':''?>>Converted</option>
             <option value="cancelled" <?=$statusFilter==='cancelled'?'selected':''?>>Cancelled</option>
           </select>
         </div>
